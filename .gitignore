@@ -1,0 +1,13 @@
+# Local build and test artifacts
+node_modules/
+out/
+dist/
+*.vsix
+.vscode-test/
+coverage/
+*.tsbuildinfo
+
+# Local credentials and original build brief
+.env*
+.npmrc.local
+prompt.txt
