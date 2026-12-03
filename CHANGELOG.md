@@ -2,8 +2,6 @@
 
 ## 0.1.0
 
-Changes in the 0.1.0 source tree; this entry is not a publication announcement.
-
 - Added a VS Code Activity Bar sidebar with streaming chat, Plan and Act modes, task cancellation, and per-action approvals.
 - Added native Anthropic, Google Gemini, and AWS Bedrock adapters, plus OpenAI-compatible cloud and local presets. Provider keys are held in VS Code SecretStorage.
 - Added workspace file reads, regex search, edits, and approval-gated shell commands for trusted local projects.

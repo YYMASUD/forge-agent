@@ -32,3 +32,11 @@ Compile before either test command: they run built code. `npm test` runs the uni
 The integration runner pins VS Code **1.90.0**; the first run may need network access to download it. For offline use with a compatible local install, set `VSCODE_EXECUTABLE_PATH` to the absolute VS Code executable path before running the same command. No model API key is needed for these checks.
 
 When reporting a bug, include your OS, VS Code version, reproduction steps, and expected versus actual behavior. Keep API keys, private code, and other sensitive data out of commits, logs, screenshots, and issue reports. Revoke or rotate any credential that was exposed.
+
+## GitHub releases
+
+Before tagging, make sure the version in `package.json` matches the changelog, the commit is on `main`, and CI is green. Pushing a matching `vX.Y.Z` tag triggers the release workflow. It tests the tagged source, packages the VSIX, and attaches it to a GitHub Release. Check that the release is public and that the attached VSIX downloads before announcing it.
+
+This workflow publishes to GitHub only. A Marketplace or Open VSX publication is a separate release decision; never put `VSCE_PAT` or `OVSX_PAT` in the repository.
+
+Protect release tags against updates and deletion in the repository rules. If a publish step fails after uploading to a draft, use **Re-run failed jobs** while the original build artifact is retained. The publish job verifies existing bytes and will not replace a different asset or move a tag.

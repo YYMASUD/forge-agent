@@ -1,0 +1,131 @@
+name: GitHub Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.metadata.outputs.artifact }}
+      commit: ${{ steps.metadata.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Validate release tag and package versions
+        id: metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          number='(0|[1-9][0-9]*)'
+          [[ "$GITHUB_REF_NAME" =~ ^v${number}\.${number}\.${number}$ ]] || { echo "Expected a vMAJOR.MINOR.PATCH tag"; exit 1; }
+          version="${GITHUB_REF_NAME#v}"
+          jq -e --arg v "$version" '.name == "forge-agent" and .version == $v' package.json >/dev/null
+          jq -e --arg v "$version" '.version == $v and .packages[""].version == $v' package-lock.json >/dev/null
+          echo "asset=forge-agent-${version}.vsix" >> "$GITHUB_OUTPUT"
+          echo "artifact=vsix-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+      - run: xvfb-run -a npm run test:integration
+      - name: Package the exact release asset
+        env:
+          ASSET: ${{ steps.metadata.outputs.asset }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob dotglob
+          files=(*.vsix)
+          [[ ${#files[@]} == 0 ]]
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          export SOURCE_DATE_EPOCH
+          npm run package
+          files=(*.vsix)
+          [[ ${#files[@]} == 1 && ${files[0]} == "$ASSET" && -f "$ASSET" && ! -L "$ASSET" && -s "$ASSET" ]]
+          unzip -p "$ASSET" extension/package.json | jq -e --arg v "${GITHUB_REF_NAME#v}" '.name == "forge-agent" and .version == $v' >/dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.metadata.outputs.artifact }}
+          path: ${{ steps.metadata.outputs.asset }}
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: staged
+      - name: Publish verified VSIX to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_COMMIT: ${{ needs.build.outputs.commit }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          asset="forge-agent-${tag#v}.vsix"
+          shopt -s nullglob dotglob
+          files=(staged/*)
+          [[ ${#files[@]} == 1 && ${files[0]} == "staged/$asset" && -f "staged/$asset" && ! -L "staged/$asset" && -s "staged/$asset" ]]
+          verify_tag() {
+            local object sha depth=0
+            object=$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object)
+            while [[ "$(jq -r .type <<<"$object")" == tag ]]; do
+              (( depth < 10 )) || return 1
+              depth=$((depth + 1))
+              sha=$(jq -r .sha <<<"$object")
+              object=$(gh api "repos/$GH_REPO/git/tags/$sha" --jq .object)
+            done
+            jq -e --arg commit "$BUILD_COMMIT" '.type == "commit" and .sha == $commit' <<<"$object" >/dev/null
+          }
+          verify_tag
+
+          fields=tagName,isDraft,assets
+          if ! state=$(gh release view "$tag" --json "$fields" 2>"$RUNNER_TEMP/release-error"); then
+            if ! grep -Fxq 'release not found' "$RUNNER_TEMP/release-error"; then
+              cat "$RUNNER_TEMP/release-error" >&2
+              exit 1
+            fi
+            gh release create "$tag" --verify-tag --draft --title "$tag" --generate-notes \
+              --notes "Install \`$asset\` with **Extensions: Install from VSIX…** in VS Code. See the [changelog](https://github.com/$GH_REPO/blob/$tag/CHANGELOG.md) for features and fixes."
+            state=$(gh release view "$tag" --json "$fields")
+          fi
+
+          # Resume an empty draft; never add to or overwrite a published release.
+          if jq -e --arg t "$tag" '.tagName == $t and .isDraft and (.assets | length == 0)' <<<"$state" >/dev/null; then
+            gh release upload "$tag" "staged/$asset"
+            state=$(gh release view "$tag" --json "$fields")
+          fi
+          jq -e --arg t "$tag" --arg a "$asset" '.tagName == $t and ([.assets[].name] == [$a])' <<<"$state" >/dev/null
+          mkdir "$RUNNER_TEMP/verify-release"
+          gh release download "$tag" --pattern "$asset" --dir "$RUNNER_TEMP/verify-release"
+          cmp "staged/$asset" "$RUNNER_TEMP/verify-release/$asset"
+          verify_tag
+          if jq -e '.isDraft' <<<"$state" >/dev/null; then
+            gh release edit "$tag" --draft=false
+          fi

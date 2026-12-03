@@ -5,7 +5,17 @@
 
 Forge is a VS Code extension in development. The goal is to let you choose a model, review its plan, and decide which actions it can take in your workspace.
 
-These instructions cover the **0.1.0 source build**. You can use Forge with a hosted provider or a local model server. No Marketplace installation is required.
+You can use Forge with a hosted provider or a local model server. Install the VSIX from GitHub Releases or build from source; no Marketplace account is required.
+
+## Install the VSIX
+
+For the tagged build, download `forge-agent-0.1.0.vsix` from the [v0.1.0 GitHub Release](https://github.com/YYMASUD/forge-agent/releases/tag/v0.1.0). If the asset is not yet available, [build from source](#run-forge-locally) instead. In VS Code 1.90 or later, run **Extensions: Install from VSIX…** and choose the downloaded file, or install it from a terminal:
+
+```sh
+code --install-extension ./forge-agent-0.1.0.vsix
+```
+
+Open a trusted local folder, select **Forge** in the Activity Bar, and open Forge settings to choose your provider and model. Git must be installed for file edits and checkpoints.
 
 **Screenshot placeholders (captures pending):**
 
