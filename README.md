@@ -5,7 +5,13 @@
 
 Forge is a VS Code extension in development. The goal is to let you choose a model, review its plan, and decide which actions it can take in your workspace.
 
-**Current status: MCP integration (Phase 6).** In addition to workspace tools, Forge can use explicitly configured MCP servers in Act mode. This is a source build, not a Marketplace release.
+These instructions cover the **0.1.0 source build**. You can use Forge with a hosted provider or a local model server. No Marketplace installation is required.
+
+**Screenshot placeholders (captures pending):**
+
+- Plan: sidebar showing a proposed plan in a sample project.
+- Act: approval card alongside the proposed file diff.
+- History: completed task summary and checkpoint restore control.
 
 ## Run Forge locally
 
@@ -55,7 +61,42 @@ Open **History** after a task to see its saved prompt, summary, token counts, es
 
 ## Provider adapters
 
-The provider layer has native adapters for Anthropic, Google Gemini, and AWS Bedrock, and an OpenAI-compatible adapter for OpenAI, OpenRouter, DeepSeek, Groq, Mistral, xAI, Together AI, Azure OpenAI, Ollama, LM Studio, and custom endpoints.
+These are Forge's preset defaults, not a guarantee of model availability in your account. Enter another model ID if needed. “Compatible” means the adapter uses the OpenAI Chat Completions streaming format.
+
+| `forge.provider` | Adapter          | Default base URL                                   | Default model                      | Credentials                                |
+| ---------------- | ---------------- | -------------------------------------------------- | ---------------------------------- | ------------------------------------------ |
+| `anthropic`      | Anthropic        | `https://api.anthropic.com`                        | `claude-sonnet-5-5`                | API key                                    |
+| `openai`         | Compatible       | `https://api.openai.com/v1`                        | `gpt-5.4-mini`                     | API key                                    |
+| `gemini`         | Google Gemini    | `https://generativelanguage.googleapis.com/v1beta` | `gemini-3.5-flash-lite`            | API key                                    |
+| `openrouter`     | Compatible       | `https://openrouter.ai/api/v1`                     | `anthropic/claude-sonnet-5.5`      | API key                                    |
+| `deepseek`       | Compatible       | `https://api.deepseek.com/v1`                      | `deepseek-flash`                   | API key                                    |
+| `groq`           | Compatible       | `https://api.groq.com/openai/v1`                   | `openai/gpt-oss-120b`              | API key                                    |
+| `mistral`        | Compatible       | `https://api.mistral.ai/v1`                        | `mistral-large-4-0`                | API key                                    |
+| `xai`            | Compatible       | `https://api.x.ai/v1`                              | `grok-4.7`                         | API key                                    |
+| `bedrock`        | AWS Bedrock      | AWS regional endpoint                              | `global.anthropic.claude-sonnet-5` | AWS credential chain or Bedrock bearer key |
+| `ollama`         | Compatible       | `http://localhost:11434/v1`                        | `qwen2.5-coder:7b`                 | Optional                                   |
+| `lmstudio`       | Compatible       | `http://localhost:1234/v1`                         | `qwen/qwen2.5-coder-7b`            | Optional                                   |
+| `together`       | Compatible       | `https://api.together.ai/v1`                       | `deepseek-ai/DeepSeek-V4.1-Flash`  | API key                                    |
+| `azure`          | Azure-compatible | Supply your Azure OpenAI resource URL              | Supply deployment name             | API key                                    |
+| `custom`         | Compatible       | Supply API base URL                                | Supply model ID                    | Optional                                   |
+
+For Bedrock, the extension host uses `AWS_REGION`, then `AWS_DEFAULT_REGION`, then `us-east-1`. For Azure, use your resource URL (for example, `https://YOUR-RESOURCE.openai.azure.com`) with the deployment name as the model, or use its `/openai/v1` base URL.
+
+## Configuration reference
+
+Open **Forge: Open Settings** for provider, approval, and mode settings. To change step and time limits, search for the full setting ID in VS Code Settings. Machine settings belong in user settings, not a repository's `.vscode/settings.json`.
+
+| Setting                       | Type / values                | Default  | Scope   | Effect                                                                      |
+| ----------------------------- | ---------------------------- | -------- | ------- | --------------------------------------------------------------------------- |
+| `forge.provider`              | String; one of the IDs above | `openai` | Machine | Select provider and credential scope.                                       |
+| `forge.model`                 | String                       | `""`     | Machine | Model or deployment ID; blank uses the preset when available.               |
+| `forge.baseUrl`               | String                       | `""`     | Machine | Override the preset endpoint. Only send credentials to a trusted URL.       |
+| `forge.autoApprove.read`      | Boolean                      | `true`   | Machine | Include permitted startup context and allow workspace reads without asking. |
+| `forge.autoApprove.edit`      | Boolean                      | `false`  | Machine | Allow file edits without an approval prompt; checkpoints still apply.       |
+| `forge.autoApprove.command`   | Boolean                      | `false`  | Machine | Skip approval only for the built-in `pwd` query, never for shell execution. |
+| `forge.maxSteps`              | Integer, 1–100               | `30`     | Window  | Maximum steps per task.                                                     |
+| `forge.commandTimeoutSeconds` | Integer, 1–600               | `120`    | Window  | Timeout for a local command, in seconds.                                    |
+| `forge.defaultMode`           | `plan` or `act`              | `act`    | Machine | Initial mode for new tasks.                                                 |
 
 ## Connect an MCP server
 
@@ -73,11 +114,15 @@ Ask “List the tools on the `docs` MCP server.” Inspect the approval card bef
 
 Use `"transport": "sse"` for a legacy SSE endpoint. For stdio, use `"transport": "stdio"` with `"command"` set to the absolute path of a trusted executable and `"args"` set to an array of literal arguments. Install and inspect the server yourself, outside any model-editable workspace. Local servers run with your OS account's permissions; they are **not sandboxed**. Remote servers receive the arguments you approve, and returned text may be sent to your model. Use HTTPS except on loopback. Authentication headers, OAuth, and custom environment variables are not supported; do not put secrets in this file or the arguments. To disable all servers, save `{"mcpServers":{}}` and start a new task.
 
-## Feature roadmap
+See the [MCP guide](docs/mcp.md) for a stdio example, configuration rules, and operation limits.
 
-1. **Quality (next):** Extension-host integration tests and release documentation.
-2. **Release:** Package and publish a tagged build.
-3. **Later:** Browser automation, image input, multi-root workspace support, and inline completions.
+## Troubleshooting
+
+- **Forge won't start a task:** Open a single trusted local folder in the Extension Development Host, not just a file. If the sidebar didn't build, rerun `npm ci` and `npm run compile` from the checkout before pressing F5.
+- **Missing key or unauthorized:** Verify the selected provider and endpoint, then run **Forge: Set API Key**. Keys are scoped to provider and endpoint; a key saved for a different URL is not reused. For Bedrock, check credentials, region, and model access.
+- **Local model not reachable or not found:** Start Ollama or LM Studio's server, load the model, and match its served model ID, port, and `/v1` base URL in Forge settings.
+- **An edit won't apply:** Confirm Git is on the extension host's `PATH` and that the target is an allowed workspace-relative path. For a refused restore, inspect current contents rather than overwriting newer changes.
+- **No MCP tools:** Save valid JSON using **Forge: Open MCP Settings**, start a new Act task, and request discovery by configured server ID. See [MCP limits](docs/mcp.md#limits) for common reasons an operation is refused.
 
 ## Contributing
 

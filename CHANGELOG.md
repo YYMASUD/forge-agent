@@ -1,15 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
 
-### Added
+Changes in the 0.1.0 source tree; this entry is not a publication announcement.
 
-- Phase 1 VS Code extension scaffold, including the Forge Activity Bar entry and initial command entry points.
-- Shared TypeScript contracts for provider streaming and extension–webview messages.
-- Streaming adapters and presets for cloud and local models, with usage reporting, cancellation, and retry on transient HTTP failures.
-- A Plan/Act agent loop, scoped text-file tools, regex search, and approval-gated shell commands.
-- Documentation for running the scaffold locally and for the planned provider, approval, and workspace trust behavior.
-
-- Interactive React sidebar with streaming chat, approval controls, settings, and task cancellation.
-- Workspace context mentions, read-only editor diffs, per-edit Git checkpoints, and persistent task summaries with usage and restore controls.
-- Approval-gated MCP discovery, tool calls, and resource reads over stdio, Streamable HTTP, and SSE. Configure servers with `Forge: Open MCP Settings`.
+- Added a VS Code Activity Bar sidebar with streaming chat, Plan and Act modes, task cancellation, and per-action approvals.
+- Added native Anthropic, Google Gemini, and AWS Bedrock adapters, plus OpenAI-compatible cloud and local presets. Provider keys are held in VS Code SecretStorage.
+- Added workspace file reads, regex search, edits, and approval-gated shell commands for trusted local projects.
+- Added workspace context mentions, diff previews, per-edit Git checkpoints, and task history with token usage, cost estimates, and restore controls.
+- Added approval-gated MCP discovery, tool calls, and resource reads over stdio, Streamable HTTP, and legacy SSE.
+- Fixed parsing of ordinary comparisons such as `x < y and z > w` in assistant responses.
+- Added regression tests for streaming tool parsing, exact file replacements, path and cost handling, and a VS Code 1.90.0 Extension Host smoke test.
+- Documented source setup, provider defaults, configuration, MCP limits, and extension-host QA.
