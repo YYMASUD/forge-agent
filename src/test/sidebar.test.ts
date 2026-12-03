@@ -137,6 +137,28 @@ test("refreshing the model preserves a manually selected Plan for this draft", a
   assert.deepEqual(sent.at(-1), { type: "newTask", text: "Review the draft", mode: "plan" });
 });
 
+test("MCP approval shows the configured destination and the parsed action", async (t) => {
+  const { doc, sent, send, input, button } = await render(t, { ...settings, defaultMode: "act" });
+  await until(() => assert.match(doc.body.textContent!, /test-model/));
+  input(doc.querySelector("textarea")!, "Query my docs server");
+  await until(() => assert.equal(button(/^send$/i).disabled, false));
+  button(/^send$/i).click();
+  send({
+    type: "toolRequest",
+    id: "mcp-request",
+    tool: { name: "use_mcp_tool", params: { arguments: '{"name":"superseded","name":"actual"}' } },
+    preview:
+      'Connect via http: https://docs.example/mcp\nCall lookup on MCP server docs\n{"name":"actual"}',
+  });
+  await until(() => {
+    assert.match(doc.body.textContent!, /https:\/\/docs.example\/mcp/);
+    assert.match(doc.body.textContent!, /"actual"/);
+    assert.doesNotMatch(doc.body.textContent!, /superseded/);
+  });
+  button(/^deny$/i).click();
+  assert.deepEqual(sent.at(-1), { type: "approve", id: "mcp-request", approved: false });
+});
+
 test("task streams Markdown, handles approvals once, and preserves completed history", async (t) => {
   const { doc, sent, send, input, button } = await render(t);
   await until(() => assert.equal(doc.querySelector("select")?.value, "plan"));

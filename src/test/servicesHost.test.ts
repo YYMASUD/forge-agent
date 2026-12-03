@@ -85,6 +85,7 @@ function host() {
       },
     },
     "../agent/Agent": {},
+    "../mcp/task": { mcpForTask: async () => undefined },
     "../providers": {},
     "../providers/presets": {},
     "../services/context": {},

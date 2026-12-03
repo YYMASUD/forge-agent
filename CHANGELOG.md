@@ -12,3 +12,4 @@
 
 - Interactive React sidebar with streaming chat, approval controls, settings, and task cancellation.
 - Workspace context mentions, read-only editor diffs, per-edit Git checkpoints, and persistent task summaries with usage and restore controls.
+- Approval-gated MCP discovery, tool calls, and resource reads over stdio, Streamable HTTP, and SSE. Configure servers with `Forge: Open MCP Settings`.

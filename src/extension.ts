@@ -1,4 +1,6 @@
 import * as vscode from "vscode";
+import { ensureMcpConfig } from "./mcp/config";
+import { assertSeparateStorage } from "./services/storage";
 import { credentialScope, storeApiKey } from "./services/secrets";
 import { ForgeSidebar, sidebarId } from "./webview/ForgeSidebar";
 import { readSettings, validKey } from "./webview/settings";
@@ -54,6 +56,27 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     vscode.commands.registerCommand("forge.newTask", () => sidebar.open("newTask")),
     vscode.commands.registerCommand("forge.openSettings", () => sidebar.open("settings")),
+    vscode.commands.registerCommand("forge.openMcpSettings", async () => {
+      if (!vscode.workspace.isTrusted) {
+        void vscode.window.showErrorMessage(
+          "Forge: Trust the workspace before editing MCP settings.",
+        );
+        return;
+      }
+      try {
+        const storage = context.globalStorageUri.fsPath;
+        for (const folder of vscode.workspace.workspaceFolders ?? []) {
+          if (folder.uri.scheme === "file") await assertSeparateStorage(folder.uri.fsPath, storage);
+        }
+        const file = await ensureMcpConfig(storage);
+        const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+        await vscode.window.showTextDocument(doc, { preview: false });
+      } catch {
+        void vscode.window.showErrorMessage(
+          "Forge: Could not open the private MCP configuration file.",
+        );
+      }
+    }),
     vscode.commands.registerCommand("forge.setApiKey", () => setApiKey(context)),
     vscode.commands.registerCommand("forge.cancelTask", () => {
       if (!sidebar.cancel())

@@ -68,6 +68,11 @@
         "category": "Forge"
       },
       {
+        "command": "forge.openMcpSettings",
+        "title": "Open MCP Settings",
+        "category": "Forge"
+      },
+      {
         "command": "forge.openSettings",
         "title": "Open Settings",
         "category": "Forge"
@@ -201,6 +206,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-bedrock-runtime": "3.1184.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "ignore": "7.0.17"
   }
 }

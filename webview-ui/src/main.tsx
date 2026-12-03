@@ -72,7 +72,12 @@ function Message({
       return (
         <article className="approval">
           <h3>Approval requested · {entry.tool.name}</h3>
-          <pre>{JSON.stringify(entry.tool.params, null, 2)}</pre>
+          {/* MCP previews contain the actual parsed arguments and pinned destination.
+              Don't show the model's raw (potentially ambiguous) JSON as a second authority. */}
+          {!(
+            entry.preview &&
+            ["list_mcp_tools", "use_mcp_tool", "access_mcp_resource"].includes(entry.tool.name)
+          ) && <pre>{JSON.stringify(entry.tool.params, null, 2)}</pre>}
           {entry.preview && (
             <>
               <h4>Preview</h4>

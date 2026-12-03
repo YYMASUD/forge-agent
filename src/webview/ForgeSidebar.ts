@@ -7,6 +7,7 @@ import { getPreset } from "../providers/presets";
 import type { ExtensionToWebview, Mode, SavedTask } from "../shared/types";
 import { Checkpoints } from "../services/checkpoints";
 import { collectContext } from "../services/context";
+import { mcpForTask } from "../mcp/task";
 import { estimateCost } from "../services/cost";
 import { DiffService } from "../services/diff";
 import { History } from "../services/history";
@@ -371,6 +372,23 @@ export class ForgeSidebar implements vscode.WebviewViewProvider, vscode.Disposab
         task.controller.signal,
         settings.autoApproveRead,
       );
+      let mcp: Awaited<ReturnType<typeof mcpForTask>>;
+      if (
+        mode === "act" &&
+        !task.controller.signal.aborted &&
+        this.task === task &&
+        localRoot() === root
+      ) {
+        try {
+          mcp = await mcpForTask(this.context.globalStorageUri.fsPath);
+        } catch {
+          emit({
+            type: "error",
+            message:
+              "MCP is disabled for this task. Check the configuration with Forge: Open MCP Settings.",
+          });
+        }
+      }
       if (this.task !== task || localRoot() !== root || task.controller.signal.aborted) return;
       if (this.saving || JSON.stringify(settings) !== JSON.stringify(readSettings())) {
         failure = "Forge settings changed during startup. Start the task again.";
@@ -394,6 +412,7 @@ export class ForgeSidebar implements vscode.WebviewViewProvider, vscode.Disposab
         mode,
         provider: createProvider({ ...settings, apiKey }),
         context,
+        extraToolInstructions: mcp?.instructions,
         onApprovalRequested: async (_id, _tool, prepared) => {
           if (prepared.edit) await this.diff.show(prepared.edit);
         },
@@ -404,6 +423,7 @@ export class ForgeSidebar implements vscode.WebviewViewProvider, vscode.Disposab
           command: settings.autoApproveCommand,
         },
         toolContext: {
+          mcp: mcp?.hub,
           workspaceRoot: canonical,
           commandTimeoutSeconds: integer(config.get("commandTimeoutSeconds"), 600, 120),
           askFollowup,

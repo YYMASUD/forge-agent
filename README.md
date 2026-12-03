@@ -5,7 +5,7 @@
 
 Forge is a VS Code extension in development. The goal is to let you choose a model, review its plan, and decide which actions it can take in your workspace.
 
-**Current status: Workspace services (Phase 5).** Forge can preview edits in the editor, undo a file edit from saved history, and include workspace context in a task. This is a source build, not a Marketplace release.
+**Current status: MCP integration (Phase 6).** In addition to workspace tools, Forge can use explicitly configured MCP servers in Act mode. This is a source build, not a Marketplace release.
 
 ## Run Forge locally
 
@@ -24,12 +24,13 @@ npm run compile
 
 Available commands:
 
-| Command ID           | Current behavior                                               |
-| -------------------- | -------------------------------------------------------------- |
-| `forge.newTask`      | Open the task composer.                                        |
-| `forge.setApiKey`    | Save a key for the selected provider in VS Code SecretStorage. |
-| `forge.openSettings` | Open settings in the Forge sidebar.                            |
-| `forge.cancelTask`   | Cancel the current run, including a pending approval.          |
+| Command ID              | Current behavior                                               |
+| ----------------------- | -------------------------------------------------------------- |
+| `forge.newTask`         | Open the task composer.                                        |
+| `forge.setApiKey`       | Save a key for the selected provider in VS Code SecretStorage. |
+| `forge.openSettings`    | Open settings in the Forge sidebar.                            |
+| `forge.openMcpSettings` | Edit the user-owned MCP server configuration.                  |
+| `forge.cancelTask`      | Cancel the current run, including a pending approval.          |
 
 ## Plan, act, and approve
 
@@ -56,10 +57,26 @@ Open **History** after a task to see its saved prompt, summary, token counts, es
 
 The provider layer has native adapters for Anthropic, Google Gemini, and AWS Bedrock, and an OpenAI-compatible adapter for OpenAI, OpenRouter, DeepSeek, Groq, Mistral, xAI, Together AI, Azure OpenAI, Ollama, LM Studio, and custom endpoints.
 
+## Connect an MCP server
+
+In a trusted workspace, run **Forge: Open MCP Settings** from the Command Palette. This opens `mcp_settings.json` in extension storage, not in the repository. Save the file and start a **new Act task**. For example, if you already run an unauthenticated documentation server locally:
+
+```json
+{
+  "mcpServers": {
+    "docs": { "transport": "http", "url": "http://127.0.0.1:3000/mcp" }
+  }
+}
+```
+
+Ask “List the tools on the `docs` MCP server.” Inspect the approval card before connecting. `list_mcp_tools` discovers tools, `use_mcp_tool` calls one with JSON arguments, and `access_mcp_resource` reads a known resource URI. Forge opens a fresh connection for each approved operation. Discovery can itself launch a process or contact a remote endpoint; it is never automatic. Plan mode blocks all three operations, and read/command auto-approval does not apply.
+
+Use `"transport": "sse"` for a legacy SSE endpoint. For stdio, use `"transport": "stdio"` with `"command"` set to the absolute path of a trusted executable and `"args"` set to an array of literal arguments. Install and inspect the server yourself, outside any model-editable workspace. Local servers run with your OS account's permissions; they are **not sandboxed**. Remote servers receive the arguments you approve, and returned text may be sent to your model. Use HTTPS except on loopback. Authentication headers, OAuth, and custom environment variables are not supported; do not put secrets in this file or the arguments. To disable all servers, save `{"mcpServers":{}}` and start a new task.
+
 ## Feature roadmap
 
-1. **MCP (next):** Connect configured servers and request approval for external tool calls.
-2. **Quality and release:** Extension-host integration tests and release packaging.
+1. **Quality (next):** Extension-host integration tests and release documentation.
+2. **Release:** Package and publish a tagged build.
 3. **Later:** Browser automation, image input, multi-root workspace support, and inline completions.
 
 ## Contributing

@@ -14,6 +14,18 @@ export interface ToolContext {
   workspaceRoot: string;
   signal: AbortSignal;
   commandTimeoutSeconds: number;
+  mcp?: {
+    /** Pure lookup in the host's task configuration; must never contact a server. */
+    describe?(server: string): string | undefined;
+    list(server: string, signal: AbortSignal): Promise<ToolResult>;
+    call(
+      server: string,
+      tool: string,
+      args: Record<string, unknown>,
+      signal: AbortSignal,
+    ): Promise<ToolResult>;
+    read(server: string, uri: string, signal: AbortSignal): Promise<ToolResult>;
+  };
   askFollowup?: (question: string, signal: AbortSignal) => Promise<string>;
   /** Snapshot first. The optional callback publishes that snapshot only after the write commits. */
   beforeEdit?: (edit: EditPreview, signal: AbortSignal) => Promise<void | (() => void)>;

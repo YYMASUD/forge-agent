@@ -2,6 +2,7 @@ import type { ToolCall } from "../../shared/types";
 import { prepareAskFollowup } from "./askFollowup";
 import { prepareAttemptCompletion } from "./attemptCompletion";
 import { prepareListFiles } from "./listFiles";
+import { prepareListMcpTools, prepareUseMcpTool, prepareAccessMcpResource } from "./mcp";
 import { prepareReadFile } from "./readFile";
 import { prepareReplaceInFile } from "./replaceInFile";
 import { prepareRunCommand } from "./runCommand";
@@ -14,6 +15,9 @@ const tools = new Map<string, { kind: ToolKind; prepare: ToolPreparer }>([
   ["write_to_file", { kind: "edit", prepare: prepareWriteFile }],
   ["replace_in_file", { kind: "edit", prepare: prepareReplaceInFile }],
   ["list_files", { kind: "read", prepare: prepareListFiles }],
+  ["list_mcp_tools", { kind: "external", prepare: prepareListMcpTools }],
+  ["use_mcp_tool", { kind: "external", prepare: prepareUseMcpTool }],
+  ["access_mcp_resource", { kind: "external", prepare: prepareAccessMcpResource }],
   ["search_files", { kind: "read", prepare: prepareSearchFiles }],
   ["execute_command", { kind: "command", prepare: prepareRunCommand }],
   ["ask_followup_question", { kind: "interaction", prepare: prepareAskFollowup }],

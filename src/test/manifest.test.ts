@@ -24,7 +24,7 @@ test("contributes the Forge sidebar and commands", () => {
     ),
   );
   const commands = new Set(manifest.contributes.commands.map(({ command }) => command));
-  for (const id of ["newTask", "setApiKey", "openSettings", "cancelTask"]) {
+  for (const id of ["newTask", "setApiKey", "openSettings", "openMcpSettings", "cancelTask"]) {
     assert.ok(commands.has(`forge.${id}`), `missing Forge command: ${id}`);
   }
 });
