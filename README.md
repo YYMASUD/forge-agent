@@ -5,7 +5,7 @@
 
 Forge is a VS Code extension in development. The goal is to let you choose a model, review its plan, and decide which actions it can take in your workspace.
 
-**Current status: Provider layer.** Streaming model adapters and presets are implemented, but the sidebar does not run coding tasks yet. Use the source build below to try the scaffold, not a Marketplace release.
+**Current status: Agent core.** Streaming model adapters, the approval loop, and workspace tools are implemented. The sidebar does not start tasks yet. Use the source build below to try the scaffold, not a Marketplace release.
 
 ## Run the scaffold locally
 
@@ -37,6 +37,8 @@ The intended workflow gives planning and execution different permissions:
 - **Act:** After you choose to proceed, Forge previews proposed changes and shows the commands it wants to run. Approving a plan does not approve individual tool actions. You can decline a request without it running.
 
 **Trust boundary:** The extension host, not the model or webview, is intended to enforce VS Code Workspace Trust, validate tool requests, and check user approval before edits, commands, or other actions with side effects. Repository content, model output, and external tool responses are untrusted input; none of them can grant approval.
+
+File tools use workspace-relative paths and reject traversal, symbolic links, and protected credential files. Shell commands are not sandboxed: they run with your permissions after you approve them. The command auto-approval setting only covers Forge's built-in `pwd` query, which does not start a shell.
 
 The scaffold stores provider keys in VS Code `SecretStorage`, not in workspace settings. When agent tasks use a remote provider, prompts and any workspace context sent with them leave your machine. Review what you share and only configure endpoints you trust.
 

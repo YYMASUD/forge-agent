@@ -131,7 +131,7 @@
           "type": "boolean",
           "default": false,
           "scope": "machine",
-          "description": "Reserved for allowlisted routine local build and test jobs. All other shell commands always require explicit approval."
+          "description": "Auto-approve the built-in working-directory query (pwd). Commands that start a shell always require explicit approval."
         },
         "forge.maxSteps": {
           "type": "integer",
@@ -190,6 +190,7 @@
     }
   },
   "dependencies": {
-    "@aws-sdk/client-bedrock-runtime": "3.1184.0"
+    "@aws-sdk/client-bedrock-runtime": "3.1184.0",
+    "ignore": "7.0.17"
   }
 }

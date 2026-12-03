@@ -6,6 +6,7 @@ dist/
 .vscode-test/
 coverage/
 *.tsbuildinfo
+.forge-edit-*.tmp
 
 # Local credentials and original build brief
 .env*

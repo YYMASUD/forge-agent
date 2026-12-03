@@ -2,6 +2,7 @@
 **/prompt.txt
 **/.env*
 **/.npmrc*
+**/.forge-edit-*.tmp
 
 # Editor, repository, and development files
 .git/**
