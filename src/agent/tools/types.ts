@@ -15,7 +15,8 @@ export interface ToolContext {
   signal: AbortSignal;
   commandTimeoutSeconds: number;
   askFollowup?: (question: string, signal: AbortSignal) => Promise<string>;
-  beforeEdit?: (edit: EditPreview, signal: AbortSignal) => Promise<void>;
+  /** Snapshot first. The optional callback publishes that snapshot only after the write commits. */
+  beforeEdit?: (edit: EditPreview, signal: AbortSignal) => Promise<void | (() => void)>;
 }
 
 export interface PreparedTool {

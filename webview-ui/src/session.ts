@@ -1,6 +1,6 @@
 import type { ExtensionToWebview, Mode } from "../../src/shared/types";
 
-type Event = Exclude<ExtensionToWebview, { type: "navigate" | "settings" }>;
+type Event = Exclude<ExtensionToWebview, { type: "navigate" | "settings" | "history" }>;
 export type Entry =
   | { type: "assistant"; text: string }
   | (Extract<Event, { type: "toolRequest" }> & { decision?: "Approved" | "Denied" })

@@ -5,7 +5,7 @@
 
 Forge is a VS Code extension in development. The goal is to let you choose a model, review its plan, and decide which actions it can take in your workspace.
 
-**Current status: Interactive sidebar (Phase 4).** You can start a task, see the model's response as it streams, review tool requests, and cancel a run. This is a source build, not a Marketplace release.
+**Current status: Workspace services (Phase 5).** Forge can preview edits in the editor, undo a file edit from saved history, and include workspace context in a task. This is a source build, not a Marketplace release.
 
 ## Run Forge locally
 
@@ -44,15 +44,23 @@ File tools use workspace-relative paths and reject traversal, symbolic links, an
 
 Forge stores provider keys in VS Code `SecretStorage`, not in workspace settings. When agent tasks use a remote provider, prompts and any workspace context sent with them leave your machine. Review what you share and only configure endpoints you trust.
 
+## Workspace context, history, and undo
+
+With **Auto-approve read** on, a task can send the workspace tree and open tab names to the selected provider. Add `@file:src/app.ts` to include file text, `@folder:src` for a directory listing, or `@problems` for editor diagnostics. Quote paths with spaces (`@file:"notes/todo list.md"`). Context is size-limited; ignored files and protected paths are excluded. Turn off automatic reads to omit this startup context and review individual read tool requests instead.
+
+For an edit requiring approval, Forge opens a read-only diff first. Even with edit auto-approval enabled, Forge snapshots the file before writing. Git must be installed; a failed snapshot prevents the edit. Checkpoints live in extension storage, not in your project's Git history, and cover only Forge's file edits, **not shell commands**.
+
+Open **History** after a task to see its saved prompt, summary, token counts, estimated cost, and checkpoint links. Records are scoped to the workspace and limited to the latest 50 tasks. Treat prompts and summaries as local sensitive data; deleting a summary removes its history entry and restore links, not the underlying Git objects. To undo an edit, choose its checkpoint and confirm the target file. Forge refuses to restore over divergent file contents. Undo multiple edits to the same file newest first.
+
 ## Provider adapters
 
 The provider layer has native adapters for Anthropic, Google Gemini, and AWS Bedrock, and an OpenAI-compatible adapter for OpenAI, OpenRouter, DeepSeek, Groq, Mistral, xAI, Together AI, Azure OpenAI, Ollama, LM Studio, and custom endpoints.
 
 ## Feature roadmap
 
-1. **Workspace services (next):** Editor diffs, restorable checkpoints, context mentions, and persistent task history.
-2. **Integrations and release:** Model Context Protocol (MCP), extension-host integration tests, and release packaging.
-3. **Later:** Add browser automation, image input, multi-root workspace support, and inline completions.
+1. **MCP (next):** Connect configured servers and request approval for external tool calls.
+2. **Quality and release:** Extension-host integration tests and release packaging.
+3. **Later:** Browser automation, image input, multi-root workspace support, and inline completions.
 
 ## Contributing
 

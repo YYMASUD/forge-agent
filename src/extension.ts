@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { credentialScope } from "./webview/credentialScope";
+import { credentialScope, storeApiKey } from "./services/secrets";
 import { ForgeSidebar, sidebarId } from "./webview/ForgeSidebar";
 import { readSettings, validKey } from "./webview/settings";
 
@@ -31,7 +31,7 @@ async function setApiKey(context: vscode.ExtensionContext): Promise<void> {
       validateInput: (value) => (validKey(value) ? undefined : "Invalid API key."),
     });
     if (validKey(input) && input.trim() && vscode.workspace.isTrusted) {
-      await context.secrets.store(scope.key, input.trim());
+      await storeApiKey(context.secrets, settings, input.trim());
       void vscode.window.showInformationMessage(`Forge: API key saved for ${settings.provider}.`);
     }
   } catch {
@@ -48,7 +48,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.registerWebviewViewProvider(sidebarId, sidebar, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
-    vscode.workspace.onDidChangeWorkspaceFolders(() => sidebar.cancel()),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => sidebar.workspaceChanged()),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("forge")) sidebar.settingsChanged();
     }),

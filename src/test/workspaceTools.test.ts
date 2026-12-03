@@ -42,6 +42,7 @@ test("a prepared edit is inert until run and refuses to overwrite a stale previe
   const path = join(root, "sample.txt");
   await writeFile(path, "before");
   let snapshots = 0;
+  let committed = 0;
   const tools: ToolContext = {
     workspaceRoot: root,
     signal: new AbortController().signal,
@@ -49,6 +50,9 @@ test("a prepared edit is inert until run and refuses to overwrite a stale previe
     async beforeEdit(edit) {
       assert.equal(await readFile(path, "utf8"), edit.original);
       snapshots += 1;
+      return () => {
+        committed += 1;
+      };
     },
   };
   const prepared = prepareEdit(
@@ -57,11 +61,13 @@ test("a prepared edit is inert until run and refuses to overwrite a stale previe
   );
   assert.equal(await readFile(path, "utf8"), "before");
   assert.equal(snapshots, 0);
+  assert.equal(committed, 0);
   assert.equal((await prepared.run()).ok, true);
   assert.equal(await readFile(path, "utf8"), "after");
   assert.equal(snapshots, 1);
   await assert.rejects(prepared.run(), /file changed/);
   assert.equal(snapshots, 1);
+  assert.equal(committed, 1);
 });
 
 test("an approved edit can create a new text file in the workspace", async (context) => {
@@ -72,6 +78,29 @@ test("an approved edit can create a new text file in the workspace", async (cont
   );
   assert.equal((await prepared.run()).ok, true);
   assert.equal(await readFile(join(root, "nested", "deep", "file.txt"), "utf8"), "hello");
+});
+
+test("a competing same-content create does not publish an undo checkpoint", async (context) => {
+  const root = await makeWorkspace(context);
+  let published = false;
+  const path = "independent.txt";
+  const prepared = prepareEdit(
+    { path, original: null, proposed: "identical" },
+    {
+      workspaceRoot: root,
+      signal: new AbortController().signal,
+      commandTimeoutSeconds: 1,
+      async beforeEdit() {
+        await writeFile(join(root, path), "identical", { flag: "wx" });
+        return () => {
+          published = true;
+        };
+      },
+    },
+  );
+  await assert.rejects(prepared.run(), /changed/);
+  assert.equal(published, false);
+  assert.equal(await readFile(join(root, path), "utf8"), "identical");
 });
 
 test("an edit revalidates new parents after checkpoint preparation", async (context) => {

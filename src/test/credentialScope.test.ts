@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { credentialScope, readApiKey } from "../webview/credentialScope";
+import { credentialScope, readApiKey } from "../services/secrets";
 
 test("provider and effective endpoint both scope a credential", () => {
   const route = { provider: "openai", baseUrl: "https://example.org/v1/" };

@@ -1,5 +1,16 @@
 export type Mode = "plan" | "act";
 
+export interface SavedTask {
+  id: string;
+  prompt: string;
+  mode: Mode;
+  modelLabel: string;
+  summary: string;
+  timestamp: number;
+  usage?: { inputTokens: number; outputTokens: number; cost: number };
+  checkpoints: string[];
+}
+
 /** Public view of preferences; secrets must never be sent to the webview. */
 export interface SidebarSettings {
   provider: string;
@@ -22,6 +33,7 @@ export interface ToolResult {
 }
 
 export type WebviewToExtension =
+  | { type: "deleteHistory"; id: string }
   | { type: "ready" }
   | { type: "newTask"; text: string; mode: Mode }
   | { type: "approve"; id: string; approved: boolean }
@@ -30,6 +42,7 @@ export type WebviewToExtension =
   | { type: "restoreCheckpoint"; id: string };
 
 export type ExtensionToWebview =
+  | { type: "history"; tasks: SavedTask[] }
   | { type: "settings"; settings: SidebarSettings }
   | { type: "navigate"; page: "chat" | "settings" | "newTask" }
   | { type: "token"; text: string }

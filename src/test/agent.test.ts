@@ -57,15 +57,22 @@ test(
     const target = join(root, "new.txt");
     const events: ExtensionToWebview[] = [];
     let approval: Promise<void> | undefined;
+    let previewShown = false;
     const agent = new Agent({
       provider: scriptedProvider(write, complete),
       mode: "act",
       maxSteps: 3,
       autoApprove: { read: true, edit: false, command: false },
       toolContext: { workspaceRoot: root, commandTimeoutSeconds: 1 },
+      onApprovalRequested: async (_id, _tool, prepared) => {
+        await assert.rejects(access(target));
+        assert.equal(prepared.edit?.proposed, "hello");
+        previewShown = true;
+      },
       emit: (event) => {
         events.push(event);
         if (event.type === "toolRequest" && event.tool.name === "write_to_file") {
+          assert.ok(previewShown);
           approval = (async () => {
             try {
               agent.approve("expired-approval", true);

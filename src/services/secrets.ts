@@ -41,3 +41,11 @@ export async function readApiKey(
   const key = await secrets.get(scope.key);
   return key ?? (scope.legacy ? await secrets.get(scope.legacy) : undefined) ?? "";
 }
+
+export async function storeApiKey(
+  secrets: { store(key: string, value: string): PromiseLike<void> },
+  route: Route,
+  key: string,
+): Promise<void> {
+  await secrets.store(credentialScope(route).key, key);
+}

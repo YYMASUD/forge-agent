@@ -199,6 +199,49 @@ test("task streams Markdown, handles approvals once, and preserves completed his
   assert.equal(sent.filter((msg) => msg.type === "approve").length, 2);
 });
 
+test("saved summaries update from the host and cannot restore during a task", async (t) => {
+  const { doc, send, sent, input, button } = await render(t);
+  send({
+    type: "history",
+    tasks: [
+      {
+        id: "saved-one",
+        prompt: "Earlier task",
+        mode: "act",
+        modelLabel: "Saved model",
+        summary: "Earlier result",
+        timestamp: 1_700_000_000_000,
+        usage: { inputTokens: 7, outputTokens: 3, cost: 0.02 },
+        checkpoints: ["checkpoint-one"],
+      },
+    ],
+  });
+  await until(() => assert.equal(doc.querySelector("select")?.value, "plan"));
+  input(doc.querySelector("textarea")!, "Active task");
+  await until(() => assert.equal(button(/^send$/i).disabled, false));
+  button(/^send$/i).click();
+  button(/^history$/i).click();
+  await until(() =>
+    assert.equal(doc.querySelector("details summary")?.textContent, "Earlier task"),
+  );
+  doc.querySelector<HTMLElement>("details summary")!.click();
+  assert.match(doc.body.textContent!, /Earlier result/);
+  assert.match(doc.body.textContent!, /7 in \/ 3 out · \$0\.0200/);
+  const restore = button(/restore checkpoint checkpoint-one/i);
+  assert.ok(restore.disabled);
+  restore.click();
+  assert.ok(!sent.some((msg) => msg.type === "restoreCheckpoint"));
+  send({ type: "done", summary: "Finished" });
+  await until(() => assert.equal(restore.disabled, false));
+  restore.click();
+  assert.deepEqual(sent.at(-1), { type: "restoreCheckpoint", id: "checkpoint-one" });
+  button(/delete saved summary/i).click();
+  assert.deepEqual(sent.at(-1), { type: "deleteHistory", id: "saved-one" });
+  send({ type: "history", tasks: [] });
+  await until(() => assert.doesNotMatch(doc.body.textContent!, /Earlier result/));
+  assert.ok(button(/Active task/));
+});
+
 test("settings receive host values and send only the current provider's credentials", async (t) => {
   const { doc, sent, send, input, button, window } = await render(t);
   send({ type: "navigate", page: "settings" });

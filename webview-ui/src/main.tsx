@@ -6,6 +6,7 @@ import { getPreset } from "../../src/providers/presets";
 import type {
   ExtensionToWebview,
   Mode,
+  SavedTask,
   SidebarSettings,
   WebviewToExtension,
 } from "../../src/shared/types";
@@ -114,6 +115,7 @@ function App() {
   const [page, setPage] = useState<Page>("chat");
   const [settings, setSettings] = useState<SidebarSettings>();
   const [tasks, dispatch] = useReducer(session, []);
+  const [savedTasks, setSavedTasks] = useState<SavedTask[]>([]);
   const [selected, select] = useState<number | null>(null);
   const [text, setText] = useState("");
   const [modeOverride, setModeOverride] = useState<Mode>();
@@ -147,6 +149,9 @@ function App() {
       const msg = event.data;
       if (!msg || typeof msg !== "object") return;
       switch (msg.type) {
+        case "history":
+          setSavedTasks(msg.tasks);
+          break;
         case "navigate":
           if (msg.page === "newTask") handlers.current.newTask();
           else setPage(msg.page);
@@ -259,6 +264,43 @@ function App() {
               ))
               .reverse()}
           </ol>
+          <h2>Saved task summaries</h2>
+          {savedTasks.length === 0 && <p>No saved tasks in this workspace.</p>}
+          {savedTasks.map((saved) => (
+            <details key={saved.id}>
+              <summary>{saved.prompt}</summary>
+              <small>
+                {new Date(saved.timestamp).toLocaleString()} · {saved.mode} · {saved.modelLabel}
+              </small>
+              <p className="plain">{saved.summary}</p>
+              {saved.usage && (
+                <p>
+                  {saved.usage.inputTokens} in / {saved.usage.outputTokens} out · $
+                  {saved.usage.cost.toFixed(4)}
+                </p>
+              )}
+              <div className="row">
+                {saved.checkpoints.map((id) => (
+                  <button
+                    key={id}
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      if (!busy) host.postMessage({ type: "restoreCheckpoint", id });
+                    }}
+                  >
+                    Restore checkpoint {id}
+                  </button>
+                ))}
+                <button
+                  className="secondary"
+                  onClick={() => host.postMessage({ type: "deleteHistory", id: saved.id })}
+                >
+                  Delete saved summary
+                </button>
+              </div>
+            </details>
+          ))}
         </main>
       ) : (
         <>

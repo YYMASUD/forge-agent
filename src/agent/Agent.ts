@@ -368,21 +368,15 @@ export class Agent {
     });
     try {
       return await untilAborted(signal, async () => {
-        const previewReady = (async () => {
-          this.options.emit({
-            type: "toolRequest",
-            id,
-            tool: { ...tool, params: { ...tool.params } },
-            preview: prepared.preview === undefined ? undefined : truncate(prepared.preview, 8_000),
-          });
-          signal.throwIfAborted();
-          await this.options.onApprovalRequested?.(id, tool, prepared);
-        })();
-        // A denial or cancellation never has to wait for an asynchronous preview.
-        await Promise.race([
-          previewReady,
-          decision.then((yes) => (yes ? previewReady : undefined)),
-        ]);
+        // Don't offer an approval button until the host could actually show the diff.
+        await this.options.onApprovalRequested?.(id, tool, prepared);
+        signal.throwIfAborted();
+        this.options.emit({
+          type: "toolRequest",
+          id,
+          tool: { ...tool, params: { ...tool.params } },
+          preview: prepared.preview === undefined ? undefined : truncate(prepared.preview, 8_000),
+        });
         return decision;
       });
     } finally {

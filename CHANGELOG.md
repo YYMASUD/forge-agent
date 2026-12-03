@@ -11,3 +11,4 @@
 - Documentation for running the scaffold locally and for the planned provider, approval, and workspace trust behavior.
 
 - Interactive React sidebar with streaming chat, approval controls, settings, and task cancellation.
+- Workspace context mentions, read-only editor diffs, per-edit Git checkpoints, and persistent task summaries with usage and restore controls.

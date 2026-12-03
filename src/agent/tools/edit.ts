@@ -62,7 +62,7 @@ export function prepareEdit(edit: EditPreview, context: ToolContext): PreparedTo
     edit: proposal,
     async run() {
       const target = await verifyOriginal(proposal, context);
-      await context.beforeEdit?.(proposal, context.signal);
+      const didCommit = await context.beforeEdit?.(proposal, context.signal);
       context.signal.throwIfAborted();
       const parentPath = await ensureParents(target.relative, context);
       const checked = await verifyOriginal(proposal, context);
@@ -87,6 +87,7 @@ export function prepareEdit(edit: EditPreview, context: ToolContext): PreparedTo
           // For a new file, never replace a path created after verification.
           await link(scratch, latest.absolute);
         }
+        didCommit?.();
         return { ok: true, output: `Saved ${latest.relative}.` };
       } finally {
         const parent = await resolveWorkspacePath(context.workspaceRoot, parentPath, {
