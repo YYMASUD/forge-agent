@@ -16,6 +16,9 @@
 eslint.config.mjs
 package-lock.json
 tsconfig.json
+tsconfig.webview.json
+tsconfig.sidebar-tests.json
+vite.config.mts
 src/**
 coverage/**
 **/*.tsbuildinfo

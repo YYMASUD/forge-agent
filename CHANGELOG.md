@@ -10,4 +10,4 @@
 - A Plan/Act agent loop, scoped text-file tools, regex search, and approval-gated shell commands.
 - Documentation for running the scaffold locally and for the planned provider, approval, and workspace trust behavior.
 
-The sidebar does not execute coding tasks yet.
+- Interactive React sidebar with streaming chat, approval controls, settings, and task cancellation.

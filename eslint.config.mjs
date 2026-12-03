@@ -6,7 +6,7 @@ import tseslint from "typescript-eslint";
 export default defineConfig(
   globalIgnores(["out/**", "dist/**", "coverage/**", "**/prompt.txt", "**/.env*"]),
   {
-    files: ["src/**/*.ts"],
+    files: ["src/**/*.ts", "webview-ui/src/**/*.{ts,tsx}"],
     extends: [js.configs.recommended, tseslint.configs.recommended],
   },
   prettier,
