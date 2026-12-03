@@ -1,0 +1,192 @@
+{
+  "name": "forge-agent",
+  "displayName": "Forge – AI Coding Agent for Any Model",
+  "description": "An open-source AI coding agent for VS Code designed for cloud and local models.",
+  "version": "0.1.0",
+  "publisher": "YYMASUD",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YYMASUD/forge-agent.git"
+  },
+  "bugs": {
+    "url": "https://github.com/YYMASUD/forge-agent/issues"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "AI"
+  ],
+  "keywords": [
+    "ai",
+    "coding-agent",
+    "llm",
+    "local-models"
+  ],
+  "icon": "assets/icon.png",
+  "galleryBanner": {
+    "color": "#2a233b",
+    "theme": "dark"
+  },
+  "type": "commonjs",
+  "main": "./out/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Forge needs a trusted workspace to read files and propose edits or commands."
+    }
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "forge",
+          "title": "Forge",
+          "icon": "assets/forge-activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "forge": [
+        {
+          "type": "webview",
+          "id": "forge.sidebar",
+          "name": "Forge"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "forge.newTask",
+        "title": "New Task",
+        "category": "Forge"
+      },
+      {
+        "command": "forge.setApiKey",
+        "title": "Set API Key",
+        "category": "Forge"
+      },
+      {
+        "command": "forge.openSettings",
+        "title": "Open Settings",
+        "category": "Forge"
+      },
+      {
+        "command": "forge.cancelTask",
+        "title": "Cancel Task",
+        "category": "Forge"
+      }
+    ],
+    "configuration": {
+      "title": "Forge",
+      "properties": {
+        "forge.provider": {
+          "type": "string",
+          "enum": [
+            "anthropic",
+            "openai",
+            "gemini",
+            "openrouter",
+            "deepseek",
+            "groq",
+            "mistral",
+            "xai",
+            "bedrock",
+            "ollama",
+            "lmstudio",
+            "together",
+            "azure",
+            "custom"
+          ],
+          "default": "openai",
+          "scope": "machine",
+          "description": "Provider used for model requests."
+        },
+        "forge.model": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Model identifier. Leave blank to use the provider's default when available."
+        },
+        "forge.baseUrl": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Override the selected provider's API base URL. Use only an endpoint you trust."
+        },
+        "forge.autoApprove.read": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "description": "Allow read-only workspace operations without an approval prompt."
+        },
+        "forge.autoApprove.edit": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "Allow file edits without an approval prompt."
+        },
+        "forge.autoApprove.command": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "Reserved for allowlisted routine local build and test jobs. All other shell commands always require explicit approval."
+        },
+        "forge.maxSteps": {
+          "type": "integer",
+          "default": 30,
+          "minimum": 1,
+          "maximum": 100,
+          "scope": "window",
+          "description": "Maximum number of agent steps per task."
+        },
+        "forge.commandTimeoutSeconds": {
+          "type": "integer",
+          "default": 120,
+          "minimum": 1,
+          "maximum": 600,
+          "scope": "window",
+          "description": "Maximum execution time in seconds for a local command."
+        },
+        "forge.defaultMode": {
+          "type": "string",
+          "enum": [
+            "plan",
+            "act"
+          ],
+          "default": "act",
+          "scope": "machine",
+          "description": "Starting mode for new tasks."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run build",
+    "build": "npm run compile",
+    "compile": "tsc -p tsconfig.json",
+    "watch": "tsc -p tsconfig.json --watch --preserveWatchOutput",
+    "lint": "eslint src",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "node --test \"out/**/*.test.js\"",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "~20.9.0",
+    "@types/vscode": "1.90.0",
+    "@vscode/vsce": "4.1.1",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "prettier": "^3.10.2",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.74.0"
+  },
+  "overrides": {
+    "@vscode/vsce@4.1.1": {
+      "minimatch": "11.0.10"
+    }
+  }
+}

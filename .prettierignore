@@ -1,0 +1,11 @@
+node_modules/
+out/
+dist/
+coverage/
+.vscode-test/
+*.tsbuildinfo
+*.vsix
+package-lock.json
+**/prompt.txt
+**/.env*
+**/.npmrc*

@@ -1,0 +1,35 @@
+# Local secrets and the original build brief
+**/prompt.txt
+**/.env*
+**/.npmrc*
+
+# Editor, repository, and development files
+.git/**
+.github/**
+.vscode/**
+.vscode-test*/**
+.gitignore
+.nvmrc
+.prettierignore
+.prettierrc.json
+eslint.config.mjs
+package-lock.json
+tsconfig.json
+src/**
+coverage/**
+**/*.tsbuildinfo
+**/*.vsix
+**/*.map
+
+# Ship compiled extension files and assets, not unit tests.
+out/test/**
+out/**/*.test.js
+
+# Leave webview-ui/dist and other built webview assets in the package.
+webview-ui/src/**
+webview-ui/public/**
+webview-ui/node_modules/**
+webview-ui/index.html
+webview-ui/package*.json
+webview-ui/tsconfig*.json
+webview-ui/*.config.*

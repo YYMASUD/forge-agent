@@ -9,5 +9,6 @@ coverage/
 
 # Local credentials and original build brief
 .env*
+.npmrc
 .npmrc.local
 prompt.txt
