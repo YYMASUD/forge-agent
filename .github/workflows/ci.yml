@@ -21,6 +21,9 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - run: npm run format:check
       - run: npm run lint
       - run: npm run compile
       - run: npm test
+      - name: Smoke-test the minimum supported VS Code in an isolated Extension Host
+        run: xvfb-run -a npm run test:integration

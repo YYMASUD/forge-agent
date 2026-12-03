@@ -5,7 +5,7 @@ const maxParams = 64;
 const invalidXmlChar = /[^\t\r\n\x20-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u;
 // Reserve raw '<' adjacent to markup; allow ordinary spaced comparisons and '<='.
 const markupStart = /<[^ \t\r\n=]/;
-const spacedTag = /<[ \t\r\n][^<>]*>/;
+const spacedTag = /<\s+(\/?)([A-Za-z_][A-Za-z0-9_.-]{0,127})(?=[\s/>])([^<>]*)>/g;
 const entities = new Map([
   ["amp", "&"],
   ["lt", "<"],
@@ -211,8 +211,18 @@ export class ToolResponseParser {
     const text = finalText ?? streamed;
     const start = this.toolStart ?? (this.heldAngle ? text.length - 1 : undefined);
     const prose = start === undefined ? text : text.slice(0, start);
-    if (spacedTag.test(prose)) {
-      throw new ToolResponseError("Unexpected whitespace after '<' in tool markup.");
+    for (const [, closing, name, rest] of prose.matchAll(spacedTag)) {
+      // `x < y and z > w` is prose, not a malformed tool request.
+      const tail = rest.trim();
+      if (
+        closing ||
+        tail === "" ||
+        tail.endsWith("/") ||
+        /^[\w:.-]+\s*=/.test(tail) ||
+        this.isKnownTool(name)
+      ) {
+        throw new ToolResponseError("Unexpected whitespace after '<' in tool markup.");
+      }
     }
     if (start === undefined) {
       return { prose };

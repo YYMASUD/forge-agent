@@ -19,12 +19,20 @@ function deferred<T>() {
 
 // Use the real host's public view and workspace callbacks; no VS Code process, storage or provider.
 function host() {
+  let sidebar!: {
+    resolveWebviewView(view: unknown): void;
+    workspaceChanged(): void;
+  };
+  const commands = new Map<string, () => unknown>([["forge.sidebar.focus", () => undefined]]);
+  const disposable = () => ({ dispose() {} });
   const sent: ExtensionToWebview[] = [];
   const lists: string[] = [];
   const restored: string[] = [];
   const deleted: string[] = [];
   const warnings: { message: string; modal: boolean; action: string }[] = [];
   const workspace = {
+    onDidChangeWorkspaceFolders: disposable,
+    onDidChangeConfiguration: disposable,
     isTrusted: true,
     workspaceFolders: [initial],
     textDocuments: [] as { isDirty: boolean; uri: string }[],
@@ -39,9 +47,25 @@ function host() {
   let keyReads = 0;
   const imports: Record<string, unknown> = {
     vscode: {
+      commands: {
+        registerCommand(name: string, handler: () => unknown) {
+          commands.set(name, handler);
+          return disposable();
+        },
+        executeCommand(name: string) {
+          const handler = commands.get(name);
+          assert.ok(handler, `Command not registered: ${name}`);
+          return handler();
+        },
+      },
       workspace,
       Uri: { file: (path: string) => path },
       window: {
+        registerWebviewViewProvider(name: string, provider: typeof sidebar) {
+          assert.equal(name, "forge.sidebar");
+          sidebar = provider;
+          return disposable();
+        },
         showWarningMessage(message: string, options: { modal: boolean }, action: string) {
           warnings.push({ message, modal: options.modal, action });
           return hooks.confirm();
@@ -96,12 +120,7 @@ function host() {
       isRecord: (v: unknown) => !!v && typeof v === "object",
     },
   };
-  const module = {} as {
-    ForgeSidebar: new (ctx: unknown) => {
-      resolveWebviewView(view: unknown): void;
-      workspaceChanged(): void;
-    };
-  };
+  const module = {};
   compileFunction(readFileSync(require.resolve("../webview/ForgeSidebar"), "utf8"), [
     "exports",
     "require",
@@ -109,7 +128,23 @@ function host() {
     assert.ok(Object.hasOwn(imports, name), `Unexpected import: ${name}`);
     return imports[name];
   });
-  const sidebar = new module.ForgeSidebar({ globalStorageUri: { fsPath: resolve("storage") } });
+  const extension = {} as { activate(context: unknown): void };
+  const activationImports: Record<string, unknown> = {
+    vscode: imports.vscode,
+    "./webview/ForgeSidebar": module,
+    "./webview/settings": imports["./settings"],
+    "./mcp/config": {},
+    "./services/storage": imports["../services/storage"],
+    "./services/secrets": imports["../services/secrets"],
+  };
+  compileFunction(readFileSync(require.resolve("../extension"), "utf8"), ["exports", "require"])(
+    extension,
+    (name: string) => {
+      assert.ok(Object.hasOwn(activationImports, name), `Unexpected activation import: ${name}`);
+      return activationImports[name];
+    },
+  );
+  extension.activate({ globalStorageUri: { fsPath: resolve("storage") }, subscriptions: [] });
   let receive!: (msg: WebviewToExtension) => void;
   sidebar.resolveWebviewView({
     onDidDispose: () => ({ dispose() {} }),
@@ -129,6 +164,7 @@ function host() {
     await settle();
   }
   return {
+    commands,
     send,
     sent,
     workspace,
@@ -142,6 +178,25 @@ function host() {
     keyReads: () => keyReads,
   };
 }
+
+test("registered task and settings commands navigate the sidebar to their respective pages", async () => {
+  const h = host();
+  for (const [command, page] of [
+    ["forge.newTask", "newTask"],
+    ["forge.openSettings", "settings"],
+  ]) {
+    const handler = h.commands.get(command);
+    assert.ok(handler);
+    const start = h.sent.length;
+    await handler();
+    // The first command may open the view before its ready handshake.
+    if (page === "newTask") await h.send({ type: "ready" });
+    assert.deepEqual(
+      h.sent.slice(start).filter((message) => message.type === "navigate"),
+      [{ type: "navigate", page }],
+    );
+  }
+});
 
 test("storage overlap stops history and task startup before reading provider credentials", async () => {
   const h = host();

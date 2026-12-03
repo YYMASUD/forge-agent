@@ -173,10 +173,11 @@
     "compile": "tsc -p tsconfig.json && tsc -p tsconfig.sidebar-tests.json && npm run build:webview",
     "build:webview": "tsc -p tsconfig.webview.json && vite build",
     "watch": "tsc -p tsconfig.json --watch --preserveWatchOutput",
-    "lint": "eslint src webview-ui/src",
+    "lint": "eslint --max-warnings=0 src webview-ui/src",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "node --test \"out/**/*.test.js\"",
+    "test:integration": "node out/test/electron/run.js",
     "package": "vsce package"
   },
   "devDependencies": {
@@ -186,6 +187,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/vscode": "1.90.0",
+    "@vscode/test-electron": "2.5.2",
     "@vscode/vsce": "4.1.1",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
