@@ -5,7 +5,7 @@
 
 Forge is a VS Code extension in development. The goal is to let you choose a model, review its plan, and decide which actions it can take in your workspace.
 
-**Current status: Phase 1 scaffold.** This phase sets up the extension, the Forge view, command entry points, and shared TypeScript contracts. It does not connect to any model provider or run coding tasks. Use the source build below to try the scaffold, not a Marketplace release.
+**Current status: Provider layer.** Streaming model adapters and presets are implemented, but the sidebar does not run coding tasks yet. Use the source build below to try the scaffold, not a Marketplace release.
 
 ## Run the scaffold locally
 
@@ -38,28 +38,11 @@ The intended workflow gives planning and execution different permissions:
 
 **Trust boundary:** The extension host, not the model or webview, is intended to enforce VS Code Workspace Trust, validate tool requests, and check user approval before edits, commands, or other actions with side effects. Repository content, model output, and external tool responses are untrusted input; none of them can grant approval.
 
-The scaffold stores provider keys in VS Code `SecretStorage`, not in workspace settings. Once remote providers are added, prompts and any workspace context sent with them will leave your machine. Review what you share and only configure endpoints you trust.
+The scaffold stores provider keys in VS Code `SecretStorage`, not in workspace settings. When agent tasks use a remote provider, prompts and any workspace context sent with them leave your machine. Review what you share and only configure endpoints you trust.
 
-## Provider roadmap
+## Provider adapters
 
-No provider adapters are included in Phase 1. The entries below are planned, not supported today.
-
-| Provider or endpoint  | Status  |
-| --------------------- | ------- |
-| Anthropic             | Planned |
-| OpenAI                | Planned |
-| Google Gemini         | Planned |
-| OpenRouter            | Planned |
-| DeepSeek              | Planned |
-| Groq                  | Planned |
-| Mistral               | Planned |
-| xAI                   | Planned |
-| AWS Bedrock           | Planned |
-| Together AI           | Planned |
-| Azure OpenAI          | Planned |
-| Ollama                | Planned |
-| LM Studio             | Planned |
-| Custom compatible API | Planned |
+The provider layer has native adapters for Anthropic, Google Gemini, and AWS Bedrock, and an OpenAI-compatible adapter for OpenAI, OpenRouter, DeepSeek, Groq, Mistral, xAI, Together AI, Azure OpenAI, Ollama, LM Studio, and custom endpoints.
 
 ## Feature roadmap
 
