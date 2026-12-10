@@ -54,36 +54,58 @@ function git(cwd: string, args: string[], signal?: AbortSignal, input?: string):
 }
 
 interface RecordData {
+  root: string;
   path: string;
   original: string | null;
   proposedHash: string;
 }
 
 export class Checkpoints {
+  private readonly roots: string[];
+  private canonical?: Promise<string[]>;
+
   constructor(
     private readonly storagePath: string,
-    private readonly root: string,
-  ) {}
+    root: string | string[],
+  ) {
+    this.roots = Array.isArray(root) ? root : [root];
+    if (this.roots.length === 0) throw new Error("Checkpoints require a workspace folder.");
+  }
+
+  private canonicalRoots(): Promise<string[]> {
+    this.canonical ??= Promise.all(this.roots.map((root) => realpath(root)));
+    return this.canonical;
+  }
 
   private async location() {
     if (!isAbsolute(this.storagePath)) throw new Error("Checkpoint storage must be absolute.");
-    const root = await realpath(this.root);
-    const path = join(this.storagePath, "checkpoints", digest(root));
+    const roots = await this.canonicalRoots();
+    const key = digest([...roots].sort().join("\n"));
+    const path = join(this.storagePath, "checkpoints", key);
     const repo = await canonicalDestination(path);
-    if (isWithinWorkspace(root, repo)) {
+    if (roots.some((root) => isWithinWorkspace(root, repo))) {
       throw new Error("Checkpoint storage must be outside the workspace.");
     }
-    return { repo, root };
+    return { repo, roots };
   }
 
   async snapshot(edit: EditPreview, signal: AbortSignal): Promise<string> {
     signal.throwIfAborted();
     const { path, original, proposed } = edit;
-    const { repo, root } = await this.location();
+    const { repo, roots } = await this.location();
+    const root = edit.root ? await realpath(edit.root) : roots[0];
+    if (!roots.includes(root)) {
+      throw new Error("The edit target is not an open workspace folder.");
+    }
     const target = await resolveWorkspacePath(root, path, { allowMissing: true });
     const current = target.exists ? (await readWorkspaceText(root, path, { signal })).text : null;
     if (current !== original) throw new Error("The file changed before checkpoint creation.");
-    const data: RecordData = { path: target.relative, original, proposedHash: digest(proposed) };
+    const data: RecordData = {
+      root,
+      path: target.relative,
+      original,
+      proposedHash: digest(proposed),
+    };
     await mkdir(repo, { recursive: true, mode: 0o700 });
     await git(repo, ["init", "--bare", "--template=", "--object-format=sha1"], signal);
     const blob = (
@@ -106,7 +128,7 @@ export class Checkpoints {
   private async load(id: string, signal?: AbortSignal) {
     signal?.throwIfAborted();
     if (!objectId.test(id)) throw new Error("Invalid checkpoint ID.");
-    const { repo, root } = await this.location();
+    const { repo, roots } = await this.location();
     const ref = `refs/checkpoints/${id}`;
     if ((await git(repo, ["rev-parse", "--verify", ref], signal)).trim() !== id) {
       throw new Error("Invalid checkpoint reference.");
@@ -114,20 +136,28 @@ export class Checkpoints {
     const data: RecordData = JSON.parse(
       await git(repo, ["cat-file", "blob", `${id}:edit.json`], signal),
     );
+    // 0.1.0 records had no root; they can still be restored in a single-root workspace.
+    const root = typeof data?.root === "string" ? data.root : roots[0];
     if (
       !data ||
       typeof data.path !== "string" ||
+      !roots.includes(root) ||
       !(data.original === null || typeof data.original === "string") ||
       typeof data.proposedHash !== "string" ||
       !/^[0-9a-f]{64}$/.test(data.proposedHash)
     )
       throw new Error("Invalid checkpoint data.");
     const target = await resolveWorkspacePath(root, data.path, { allowMissing: true });
-    return { data, target, root };
+    return { data: { ...data, root }, target, root };
   }
 
   async target(id: string): Promise<string> {
     return (await this.load(id)).target.relative;
+  }
+
+  /** Absolute folder that owns the checkpointed file. */
+  async targetRoot(id: string): Promise<string> {
+    return (await this.load(id)).root;
   }
 
   async restore(id: string, signal: AbortSignal): Promise<void> {

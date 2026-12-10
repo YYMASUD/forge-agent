@@ -1,4 +1,5 @@
 import { prepareEdit } from "./edit";
+import { editFolder, resolveToolTarget } from "./roots";
 import type { ToolPreparer } from "./types";
 import { readWorkspaceText } from "./workspacePath";
 
@@ -119,10 +120,20 @@ export const prepareReplaceInFile: ToolPreparer = async (params, context) => {
     throw new Error("replace_in_file requires a diff.");
   }
 
-  const { workspaceRoot, signal } = context;
+  const { signal } = context;
   signal.throwIfAborted();
-  const { relative, text } = await readWorkspaceText(workspaceRoot, path, { signal });
+  const { folder, target } = await resolveToolTarget(context, path);
+  const { text } = await readWorkspaceText(folder.path, target.relative, { signal });
   const proposed = applySearchReplace(text, diff);
   signal.throwIfAborted();
-  return prepareEdit({ path: relative, original: text, proposed }, context);
+  return prepareEdit(
+    {
+      path: target.relative,
+      root: folder.path,
+      folder: editFolder(context, folder),
+      original: text,
+      proposed,
+    },
+    context,
+  );
 };

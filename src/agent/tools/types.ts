@@ -1,17 +1,24 @@
-import type { ToolCall, ToolResult } from "../../shared/types";
+import type { ToolCall, ToolResult, WorkspaceFolder } from "../../shared/types";
 
 export type ToolKind = "read" | "edit" | "command" | "interaction" | "completion" | "external";
 
 export interface EditPreview {
-  /** Workspace-relative path. */
+  /** Path relative to `root`. */
   path: string;
+  /** Absolute workspace folder that owns the file. */
+  root?: string;
+  /** Display name of the workspace folder. */
+  folder?: string;
   /** Null if the file does not exist. */
   original: string | null;
   proposed: string;
 }
 
 export interface ToolContext {
+  /** Primary folder, or the only folder. Kept for single-root compatibility. */
   workspaceRoot: string;
+  /** Every open local folder when the workspace is multi-root. */
+  workspaceRoots?: WorkspaceFolder[];
   signal: AbortSignal;
   commandTimeoutSeconds: number;
   mcp?: {

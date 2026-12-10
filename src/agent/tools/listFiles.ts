@@ -1,6 +1,7 @@
 import { lstat, opendir, realpath } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import ignore from "ignore";
+import { displayPath, resolveToolTarget, toolFolders } from "./roots";
 import type { ToolPreparer } from "./types";
 import {
   isProtectedWorkspacePath,
@@ -214,7 +215,7 @@ export async function listWorkspaceEntries(
   return { entries, truncated };
 }
 
-export const prepareListFiles: ToolPreparer = (params, { workspaceRoot, signal }) => {
+export const prepareListFiles: ToolPreparer = async (params, context) => {
   const path = params.path ?? ".";
   const recursive = params.recursive ?? "false";
   if (typeof path !== "string" || !path.trim()) {
@@ -223,16 +224,22 @@ export const prepareListFiles: ToolPreparer = (params, { workspaceRoot, signal }
   if (recursive !== "true" && recursive !== "false") {
     throw new Error("list_files recursive must be true or false.");
   }
+  const { signal } = context;
+  const folders = toolFolders(context);
+  const { folder, path: relative } = await resolveToolTarget(context, path, { allowRoot: true });
   return {
-    preview: recursive === "true" ? `${path} (recursive)` : path,
+    preview: `${displayPath(folders, folder, relative)}${
+      recursive === "true" ? " (recursive)" : ""
+    }`,
     async run() {
-      const { entries, truncated } = await listWorkspaceEntries(workspaceRoot, path, {
+      const { entries, truncated } = await listWorkspaceEntries(folder.path, relative, {
         recursive: recursive === "true",
         limit: maxToolEntries,
         signal,
       });
+      const prefix = folders.length > 1 ? `${folder.name}/` : "";
       const lines = entries.map(({ path, kind }) => {
-        const label = kind === "directory" ? `${path}/` : path;
+        const label = kind === "directory" ? `${prefix}${path}/` : `${prefix}${path}`;
         return /[\r\n]/u.test(label) ? JSON.stringify(label) : label;
       });
       if (truncated) {

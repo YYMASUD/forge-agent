@@ -100,8 +100,12 @@ function record(value: unknown): SavedTask {
 export class History {
   private readonly dir: string;
 
-  constructor(storagePath: string, root: string) {
-    this.dir = join(resolve(storagePath), "history", key(resolve(root)));
+  constructor(storagePath: string, root: string | string[]) {
+    const roots = (Array.isArray(root) ? root : [root])
+      .map((item) => resolve(item))
+      .sort()
+      .join("\n");
+    this.dir = join(resolve(storagePath), "history", key(roots));
   }
 
   private async entries(): Promise<Entry[]> {

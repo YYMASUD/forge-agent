@@ -38,13 +38,14 @@ export class DiffService implements vscode.Disposable {
     // Unique per invocation: even two concurrent previews of the same path cannot alias.
     const id = randomUUID();
     const name = posix.basename(edit.path);
+    const title = edit.folder ? `Forge: ${edit.folder}/${edit.path}` : `Forge: ${edit.path}`;
     const uri = (side: string) => vscode.Uri.from({ scheme, path: `/${id}/${side}/${name}` });
     const before = uri("before");
     const after = uri("after");
     this.documents.set(before.toString(), original);
     this.documents.set(after.toString(), edit.proposed);
     try {
-      await vscode.commands.executeCommand("vscode.diff", before, after, `Forge: ${edit.path}`);
+      await vscode.commands.executeCommand("vscode.diff", before, after, title);
     } catch (error) {
       this.documents.delete(before.toString());
       this.documents.delete(after.toString());

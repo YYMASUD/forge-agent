@@ -1,6 +1,7 @@
 import { prepareEdit } from "./edit";
+import { editFolder, resolveToolTarget } from "./roots";
 import type { ToolPreparer } from "./types";
-import { readWorkspaceText, resolveWorkspacePath } from "./workspacePath";
+import { readWorkspaceText } from "./workspacePath";
 
 export const prepareWriteFile: ToolPreparer = async (params, context) => {
   const { path, content } = params;
@@ -11,15 +12,24 @@ export const prepareWriteFile: ToolPreparer = async (params, context) => {
     throw new Error("write_to_file requires content.");
   }
 
-  const { workspaceRoot, signal } = context;
+  const { signal } = context;
   signal.throwIfAborted();
-  const { relative, exists } = await resolveWorkspacePath(workspaceRoot, path, {
+  const { folder, target } = await resolveToolTarget(context, path, {
     allowMissing: true,
   });
-  const original = exists
-    ? (await readWorkspaceText(workspaceRoot, relative, { signal })).text
+  const original = target.exists
+    ? (await readWorkspaceText(folder.path, target.relative, { signal })).text
     : null;
   signal.throwIfAborted();
 
-  return prepareEdit({ path: relative, original, proposed: content }, context);
+  return prepareEdit(
+    {
+      path: target.relative,
+      root: folder.path,
+      folder: editFolder(context, folder),
+      original,
+      proposed: content,
+    },
+    context,
+  );
 };

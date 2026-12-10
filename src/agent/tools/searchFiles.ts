@@ -1,6 +1,7 @@
 import { setImmediate as yieldToHost } from "node:timers/promises";
 import { parentPort, Worker, workerData, type MessagePort } from "node:worker_threads";
 import { listWorkspaceEntries } from "./listFiles";
+import { resolveToolTarget, toolFolders } from "./roots";
 import type { ToolPreparer } from "./types";
 import { readWorkspaceText } from "./workspacePath";
 
@@ -178,6 +179,7 @@ async function search(
   regex: string,
   filePattern: string | undefined,
   signal: AbortSignal,
+  prefix = "",
 ) {
   const worker = startSearchWorker(regex, signal);
   try {
@@ -232,7 +234,7 @@ async function search(
       if (reply.kind !== "scan") {
         throw new Error("search_files received an unexpected worker response.");
       }
-      const path = JSON.stringify(file.relative).slice(1, -1);
+      const path = `${prefix}${JSON.stringify(file.relative).slice(1, -1)}`;
       for (const match of reply.matches) {
         const line = `${path}:${match.line}: ${match.snippet}`;
         const size = Buffer.byteLength(line, "utf8") + 1;
@@ -266,7 +268,7 @@ async function search(
   }
 }
 
-export const prepareSearchFiles: ToolPreparer = (params, { workspaceRoot, signal }) => {
+export const prepareSearchFiles: ToolPreparer = (params, context) => {
   const { regex, file_pattern: filePattern } = params;
   const directory = params.path || ".";
   if (typeof regex !== "string" || regex.length === 0 || regex.length > 2_048) {
@@ -275,6 +277,7 @@ export const prepareSearchFiles: ToolPreparer = (params, { workspaceRoot, signal
   if (directory.length > 4_096 || (filePattern?.length ?? 0) > 256) {
     throw new Error("search_files path or file_pattern is too long.");
   }
+  const { signal } = context;
 
   return {
     preview: `Search ${JSON.stringify(directory)} for ${JSON.stringify(regex)}${
@@ -282,6 +285,10 @@ export const prepareSearchFiles: ToolPreparer = (params, { workspaceRoot, signal
     }`,
     async run() {
       signal.throwIfAborted();
+      const folders = toolFolders(context);
+      const { folder, path: relative } = await resolveToolTarget(context, directory, {
+        allowRoot: true,
+      });
       const controller = new AbortController();
       const onAbort = (): void => controller.abort(signal.reason);
       const timer = setTimeout(
@@ -292,11 +299,12 @@ export const prepareSearchFiles: ToolPreparer = (params, { workspaceRoot, signal
       signal.addEventListener("abort", onAbort, { once: true });
       try {
         const result = await search(
-          workspaceRoot,
-          directory,
+          folder.path,
+          relative,
           regex,
           filePattern,
           controller.signal,
+          folders.length > 1 ? `${folder.name}/` : "",
         );
         controller.signal.throwIfAborted();
         return result;

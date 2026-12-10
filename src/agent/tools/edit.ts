@@ -9,14 +9,17 @@ import {
   type WorkspacePath,
 } from "./workspacePath";
 
-async function verifyOriginal(edit: EditPreview, context: ToolContext): Promise<WorkspacePath> {
+async function verifyOriginal(
+  edit: EditPreview,
+  root: string,
+  context: ToolContext,
+): Promise<WorkspacePath> {
   context.signal.throwIfAborted();
-  const target = await resolveWorkspacePath(context.workspaceRoot, edit.path, {
+  const target = await resolveWorkspacePath(root, edit.path, {
     allowMissing: true,
   });
   const current = target.exists
-    ? (await readWorkspaceText(context.workspaceRoot, target.relative, { signal: context.signal }))
-        .text
+    ? (await readWorkspaceText(root, target.relative, { signal: context.signal })).text
     : null;
   if (current !== edit.original) {
     throw new Error("The file changed after Forge prepared the edit. Review a new proposal.");
@@ -24,12 +27,12 @@ async function verifyOriginal(edit: EditPreview, context: ToolContext): Promise<
   return target;
 }
 
-async function ensureParents(path: string, context: ToolContext): Promise<string> {
+async function ensureParents(path: string, root: string, context: ToolContext): Promise<string> {
   const segments = path.split("/").slice(0, -1);
   for (const [index] of segments.entries()) {
     const relative = segments.slice(0, index + 1).join("/");
     context.signal.throwIfAborted();
-    const dir = await resolveWorkspacePath(context.workspaceRoot, relative, { allowMissing: true });
+    const dir = await resolveWorkspacePath(root, relative, { allowMissing: true });
     if (!dir.exists) {
       try {
         await mkdir(dir.absolute);
@@ -39,7 +42,7 @@ async function ensureParents(path: string, context: ToolContext): Promise<string
         }
       }
     }
-    const checked = await resolveWorkspacePath(context.workspaceRoot, relative);
+    const checked = await resolveWorkspacePath(root, relative);
     if (!(await lstat(checked.absolute)).isDirectory()) {
       throw new Error("A parent of the proposed path is not a workspace directory.");
     }
@@ -56,16 +59,18 @@ export function prepareEdit(edit: EditPreview, context: ToolContext): PreparedTo
   ) {
     throw new Error(`Proposed edits must be UTF-8 text up to ${maxWorkspaceTextBytes} bytes.`);
   }
-  const proposal = Object.freeze({ ...edit });
+  const root = edit.root ?? context.workspaceRoot;
+  const proposal = Object.freeze({ ...edit, root });
+  const label = proposal.folder ? `${proposal.folder}/${proposal.path}` : proposal.path;
   return {
-    preview: `${proposal.original === null ? "Create" : "Edit"} ${proposal.path} (${bytes} bytes)`,
+    preview: `${proposal.original === null ? "Create" : "Edit"} ${label} (${bytes} bytes)`,
     edit: proposal,
     async run() {
-      const target = await verifyOriginal(proposal, context);
+      const target = await verifyOriginal(proposal, root, context);
       const didCommit = await context.beforeEdit?.(proposal, context.signal);
       context.signal.throwIfAborted();
-      const parentPath = await ensureParents(target.relative, context);
-      const checked = await verifyOriginal(proposal, context);
+      const parentPath = await ensureParents(target.relative, root, context);
+      const checked = await verifyOriginal(proposal, root, context);
       const mode = checked.exists ? (await lstat(checked.absolute)).mode & 0o777 : 0o666;
       const directory = dirname(checked.absolute);
       const scratch = join(directory, `.forge-edit-${randomUUID()}.tmp`);
@@ -76,7 +81,7 @@ export function prepareEdit(edit: EditPreview, context: ToolContext): PreparedTo
         } finally {
           await file.close();
         }
-        const latest = await verifyOriginal(proposal, context);
+        const latest = await verifyOriginal(proposal, root, context);
         if (latest.absolute !== checked.absolute) {
           throw new Error("The workspace destination changed during the edit.");
         }
@@ -90,7 +95,7 @@ export function prepareEdit(edit: EditPreview, context: ToolContext): PreparedTo
         didCommit?.();
         return { ok: true, output: `Saved ${latest.relative}.` };
       } finally {
-        const parent = await resolveWorkspacePath(context.workspaceRoot, parentPath, {
+        const parent = await resolveWorkspacePath(root, parentPath, {
           allowRoot: true,
         }).catch(() => undefined);
         if (parent?.absolute === directory) {

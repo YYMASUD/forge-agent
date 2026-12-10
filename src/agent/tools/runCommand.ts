@@ -3,6 +3,7 @@ import { isAbsolute, join, relative } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type * as vscode from "vscode";
 import type { ToolResult } from "../../shared/types";
+import { toolFolders } from "./roots";
 import type { ToolPreparer } from "./types";
 import { resolveWorkspacePath } from "./workspacePath";
 
@@ -453,13 +454,22 @@ export const prepareRunCommand: ToolPreparer = (params, context) => {
   if (!command) {
     throw new Error("execute_command requires a command.");
   }
-  const { workspaceRoot, signal, commandTimeoutSeconds } = context;
+  const { signal, commandTimeoutSeconds } = context;
+  const folders = toolFolders(context);
+  const requested = params.folder?.trim();
+  const selected = requested ? folders.find((folder) => folder.name === requested) : folders[0];
+  if (!selected) {
+    throw new Error(
+      `execute_command folder must be one of: ${folders.map((folder) => folder.name).join(", ")}.`,
+    );
+  }
+  const workspaceRoot = selected.path;
   if (!isLocalAbsolute(workspaceRoot)) {
     throw new Error("Open a local workspace folder before running a command.");
   }
 
   return {
-    preview: command,
+    preview: folders.length > 1 ? `[${selected.name}] ${command}` : command,
     async run() {
       if (signal.aborted) {
         return failure(canceled);
@@ -496,8 +506,8 @@ export const prepareRunCommand: ToolPreparer = (params, context) => {
       const hasWorkspace = () =>
         !api.env.remoteName &&
         api.workspace.isTrusted &&
-        api.workspace.workspaceFolders?.some(
-          (folder) => isFolderUri(folder.uri, workspaceRoot) || isFolderUri(folder.uri, cwd),
+        api.workspace.workspaceFolders?.some((folder) =>
+          folders.some((item) => isFolderUri(folder.uri, item.path)),
         ) === true;
       if (!hasWorkspace()) {
         return failure(workspaceChanged);
