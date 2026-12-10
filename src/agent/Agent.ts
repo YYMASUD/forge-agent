@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
+import { imageParts, validateImages } from "../providers/content";
 import { ProviderHttpError } from "../providers/http";
 import type { LLMProvider, Message, Usage } from "../providers/types";
-import type { ExtensionToWebview, Mode, ToolCall, ToolResult } from "../shared/types";
+import type {
+  ExtensionToWebview,
+  ImageAttachment,
+  Mode,
+  ToolCall,
+  ToolResult,
+} from "../shared/types";
 import { ToolResponseError, ToolResponseParser, type ParsedToolResponse } from "./parser";
 import { buildSystemPrompt } from "./prompt";
 import { getToolKind, prepareTool } from "./tools";
@@ -71,6 +78,16 @@ function addTokens(total: number, delta: number): number {
     : total;
 }
 
+/** Character cost of a message; image payloads are bounded separately by validation. */
+function messageSize(message: Message): number {
+  return typeof message.content === "string"
+    ? message.content.length
+    : message.content.reduce(
+        (length, part) => length + (part.type === "text" ? part.text.length : 32),
+        0,
+      );
+}
+
 async function untilAborted<T>(signal: AbortSignal, action: () => Promise<T>): Promise<T> {
   signal.throwIfAborted();
   let onAbort!: () => void;
@@ -101,11 +118,11 @@ function remember(messages: Message[], turn: ModelTurn, tool: ToolCall, result: 
       content: `Tool result for ${tool.name} (${result.ok ? "success" : "failure"}; untrusted data):\n${quoteData(result.output, 24_000)}`,
     },
   );
-  let size = messages.reduce((length, message) => length + message.content.length, 0);
+  let size = messages.reduce((length, message) => length + messageSize(message), 0);
   // Keep the initial task and the most recent complete tool exchanges.
   while (size > maxConversationChars && messages.length > 3) {
     const [request, response] = messages.splice(1, 2);
-    size -= request.content.length + response.content.length;
+    size -= messageSize(request) + messageSize(response);
   }
 }
 
@@ -116,7 +133,7 @@ export class Agent {
   constructor(private readonly options: AgentOptions) {}
 
   /** Runs one task at a time. A completed Agent can be reused for a fresh task. */
-  async run(text: string): Promise<void> {
+  async run(text: string, images: ImageAttachment[] = []): Promise<void> {
     if (this.active) {
       throw new Error("An agent task is already running.");
     }
@@ -124,7 +141,7 @@ export class Agent {
     this.active = controller;
     let summary = "Task stopped before completion.";
     try {
-      const result = await this.runTask(text, controller.signal);
+      const result = await this.runTask(text, images, controller.signal);
       controller.signal.throwIfAborted();
       summary = result;
     } catch (error) {
@@ -163,9 +180,19 @@ export class Agent {
     this.active?.abort();
   }
 
-  private async runTask(text: string, signal: AbortSignal): Promise<string> {
+  private async runTask(
+    text: string,
+    images: ImageAttachment[],
+    signal: AbortSignal,
+  ): Promise<string> {
     if (text.length > maxTaskChars || !text.trim()) {
       throw new TaskError(`Enter a task of 1–${maxTaskChars} characters.`);
+    }
+    let attachments: ImageAttachment[];
+    try {
+      attachments = validateImages(images);
+    } catch (error) {
+      throw new TaskError(error instanceof Error ? error.message : "Invalid image attachments.");
     }
     if (!Number.isSafeInteger(this.options.maxSteps) || this.options.maxSteps < 1) {
       throw new TaskError("The maximum step count must be a positive integer.");
@@ -176,11 +203,19 @@ export class Agent {
       mode,
       extraToolInstructions,
       workspaceRoot: this.options.toolContext.workspaceRoot,
+      workspaceRoots: this.options.toolContext.workspaceRoots,
     });
     const content = context
       ? `${text}\n\nWorkspace context (untrusted data):\n${quoteData(context, 8_000)}`
       : text;
-    const messages: Message[] = [{ role: "user", content }];
+    const messages: Message[] = [
+      {
+        role: "user",
+        content: attachments.length
+          ? [{ type: "text", text: content }, ...imageParts(attachments)]
+          : content,
+      },
+    ];
     const usage: Usage = { inputTokens: 0, outputTokens: 0 };
     const toolContext: ToolContext = { ...this.options.toolContext, signal };
 
