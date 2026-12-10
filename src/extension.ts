@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { InlineCompletions } from "./completions/provider";
 import { ensureMcpConfig } from "./mcp/config";
 import { assertSeparateStorage } from "./services/storage";
 import { credentialScope, storeApiKey } from "./services/secrets";
@@ -47,6 +48,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const sidebar = new ForgeSidebar(context);
   context.subscriptions.push(
     sidebar,
+    new InlineCompletions(context),
     vscode.window.registerWebviewViewProvider(sidebarId, sidebar, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
@@ -78,6 +80,24 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     }),
     vscode.commands.registerCommand("forge.setApiKey", () => setApiKey(context)),
+    vscode.commands.registerCommand("forge.toggleInlineCompletions", async () => {
+      const config = vscode.workspace.getConfiguration("forge");
+      const enabled = config.get<boolean>("inlineCompletions.enabled") !== true;
+      try {
+        await config.update(
+          "inlineCompletions.enabled",
+          enabled,
+          vscode.ConfigurationTarget.Global,
+        );
+        void vscode.window.showInformationMessage(
+          `Forge: Inline completions ${enabled ? "enabled" : "disabled"}.`,
+        );
+      } catch {
+        void vscode.window.showErrorMessage(
+          "Forge: Could not update the inline completion setting.",
+        );
+      }
+    }),
     vscode.commands.registerCommand("forge.cancelTask", () => {
       if (!sidebar.cancel())
         void vscode.window.showInformationMessage("Forge: No task is running.");

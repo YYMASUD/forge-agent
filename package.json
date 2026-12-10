@@ -1,6 +1,6 @@
 {
   "name": "forge-agent",
-  "displayName": "Forge – AI Coding Agent for Any Model",
+  "displayName": "Forge \u2013 AI Coding Agent for Any Model",
   "description": "An open-source AI coding agent for VS Code designed for cloud and local models.",
   "version": "0.1.0",
   "publisher": "YYMASUD",
@@ -80,6 +80,11 @@
       {
         "command": "forge.cancelTask",
         "title": "Cancel Task",
+        "category": "Forge"
+      },
+      {
+        "command": "forge.toggleInlineCompletions",
+        "title": "Toggle Inline Completions",
         "category": "Forge"
       }
     ],
@@ -163,6 +168,12 @@
           "default": "act",
           "scope": "machine",
           "description": "Starting mode for new tasks."
+        },
+        "forge.inlineCompletions.enabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "Show opt-in inline code suggestions from the selected provider. Suggestions are single, bounded requests with no tools, history, or checkpoints."
         }
       }
     }
