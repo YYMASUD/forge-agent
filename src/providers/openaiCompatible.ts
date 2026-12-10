@@ -1,4 +1,5 @@
 import { streamSse } from "./http";
+import { openAIContent } from "./content";
 import type { LLMProvider, Message, ProviderConfig, Usage } from "./types";
 
 const chatCompletions = "/chat/completions";
@@ -164,7 +165,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
           model: this.cfg.model,
           messages: [
             ...(system ? [{ role: "system", content: system }] : []),
-            ...messages.map(({ role, content }) => ({ role, content })),
+            ...messages.map(({ role, content }) => ({ role, content: openAIContent(content) })),
           ],
           stream: true,
           stream_options: includeUsage ? { include_usage: true } : undefined,

@@ -1,4 +1,5 @@
 import { streamSse } from "./http";
+import { anthropicContent } from "./content";
 import type { LLMProvider, Message, ProviderConfig, Usage } from "./types";
 
 function messagesEndpoint(baseUrl: string | undefined): URL {
@@ -117,7 +118,10 @@ export class AnthropicProvider implements LLMProvider {
           model: this.cfg.model,
           max_tokens: 4096,
           stream: true,
-          messages: messages.map(({ role, content }) => ({ role, content })),
+          messages: messages.map(({ role, content }) => ({
+            role,
+            content: anthropicContent(content),
+          })),
           system: system
             ? [{ type: "text", text: system, cache_control: { type: "ephemeral" } }]
             : undefined,

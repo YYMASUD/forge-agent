@@ -1,6 +1,9 @@
+import type { MessageContent } from "../shared/types";
+export type { ContentPart, ImageAttachment, ImageMediaType, MessageContent } from "../shared/types";
+
 export interface Message {
   role: "user" | "assistant";
-  content: string;
+  content: MessageContent;
 }
 
 export interface Usage {

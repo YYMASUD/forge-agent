@@ -1,5 +1,6 @@
 import { BedrockRuntimeClient, ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 import { isIP } from "node:net";
+import { bedrockContent } from "./content";
 import { ProviderHttpError } from "./http";
 import type { LLMProvider, Message, ProviderConfig, Usage } from "./types";
 
@@ -123,7 +124,10 @@ export class BedrockProvider implements LLMProvider {
         new ConverseStreamCommand({
           modelId: this.model,
           system: system ? [{ text: system }] : undefined,
-          messages: messages.map(({ role, content }) => ({ role, content: [{ text: content }] })),
+          messages: messages.map(({ role, content }) => ({
+            role,
+            content: bedrockContent(content),
+          })),
         }),
         { abortSignal: request.signal },
       );

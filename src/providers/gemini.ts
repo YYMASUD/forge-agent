@@ -1,4 +1,5 @@
 import { streamSse } from "./http";
+import { geminiParts } from "./content";
 import type { LLMProvider, Message, ProviderConfig, Usage } from "./types";
 
 function streamEndpoint({ baseUrl, model }: ProviderConfig): URL {
@@ -75,7 +76,7 @@ export class GeminiProvider implements LLMProvider {
     }
     const contents = messages.map(({ role, content }) => ({
       role: role === "assistant" ? "model" : "user",
-      parts: [{ text: content }],
+      parts: geminiParts(content),
     }));
     let text = "";
     let inputTokens = 0;
