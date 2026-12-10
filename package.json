@@ -1,8 +1,8 @@
 {
   "name": "forge-agent",
-  "displayName": "Forge \u2013 AI Coding Agent for Any Model",
+  "displayName": "Forge – AI Coding Agent for Any Model",
   "description": "An open-source AI coding agent for VS Code designed for cloud and local models.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "YYMASUD",
   "license": "Apache-2.0",
   "repository": {
