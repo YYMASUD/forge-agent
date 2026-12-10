@@ -1,6 +1,9 @@
 import type { ExtensionToWebview, Mode } from "../../src/shared/types";
 
-type Event = Exclude<ExtensionToWebview, { type: "navigate" | "settings" | "history" }>;
+type Event = Exclude<
+  ExtensionToWebview,
+  { type: "navigate" | "settings" | "history" | "workspace" }
+>;
 export type Entry =
   | { type: "assistant"; text: string }
   | (Extract<Event, { type: "toolRequest" }> & { decision?: "Approved" | "Denied" })
@@ -13,18 +16,31 @@ export interface Task {
   status: "Running" | "Canceling" | "Finished";
   entries: Entry[];
   usage?: Extract<Event, { type: "usage" }>;
+  images?: { preview: string; name?: string }[];
 }
 
 export type Action =
   | Event
-  | ({ type: "start" } & Pick<Task, "prompt" | "mode" | "modelLabel">)
+  | ({ type: "start" } & Pick<Task, "prompt" | "mode" | "modelLabel"> & {
+        images?: Task["images"];
+      })
   | { type: "cancel" }
   | { type: "decide"; id: string; approved: boolean };
 
 export function session(tasks: Task[], action: Action): Task[] {
   if (action.type === "start") {
-    const { prompt, mode, modelLabel } = action;
-    return [...tasks, { prompt, mode, modelLabel, status: "Running", entries: [] }];
+    const { prompt, mode, modelLabel, images } = action;
+    return [
+      ...tasks,
+      {
+        prompt,
+        mode,
+        modelLabel,
+        status: "Running",
+        entries: [],
+        ...(images?.length ? { images } : {}),
+      },
+    ];
   }
   const current = tasks.at(-1);
   if (!current || current.status === "Finished") return tasks;

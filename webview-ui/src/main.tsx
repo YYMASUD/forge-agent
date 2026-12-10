@@ -5,11 +5,14 @@ import highlight from "rehype-highlight";
 import { getPreset } from "../../src/providers/presets";
 import type {
   ExtensionToWebview,
+  ImageAttachment,
   Mode,
   SavedTask,
   SidebarSettings,
   WebviewToExtension,
+  WorkspaceFolder,
 } from "../../src/shared/types";
+import { maxImageBytes, maxImagesPerTask, maxTotalImageBytes } from "../../src/shared/types";
 import { Settings } from "./Settings";
 import { session, type Entry } from "./session";
 import "./style.css";
@@ -17,6 +20,36 @@ import "./style.css";
 declare function acquireVsCodeApi(): { postMessage(message: WebviewToExtension): void };
 const host = acquireVsCodeApi();
 type Page = "chat" | "settings" | "history";
+
+type DraftImage = ImageAttachment & { preview: string };
+const allowedImageTypes: readonly string[] = ["image/png", "image/jpeg", "image/webp"];
+
+function readImage(file: File): Promise<DraftImage> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("That image could not be read."));
+    reader.onload = () => {
+      const url = typeof reader.result === "string" ? reader.result : "";
+      const comma = url.indexOf(",");
+      const header = /^data:([^;]+);base64$/u.exec(url.slice(0, comma));
+      if (comma < 0 || !header) {
+        reject(new Error("That image could not be read."));
+        return;
+      }
+      if (!allowedImageTypes.includes(header[1])) {
+        reject(new Error("Attach PNG, JPEG, or WebP images only."));
+        return;
+      }
+      resolve({
+        mediaType: header[1] as ImageAttachment["mediaType"],
+        dataBase64: url.slice(comma + 1),
+        ...(file.name ? { name: file.name.slice(0, 128) } : {}),
+        preview: url,
+      });
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 // Only render presentation elements; model output cannot embed images, open links,
 // inject controls or become an approval action.
@@ -123,6 +156,9 @@ function App() {
   const [savedTasks, setSavedTasks] = useState<SavedTask[]>([]);
   const [selected, select] = useState<number | null>(null);
   const [text, setText] = useState("");
+  const [drafts, setDrafts] = useState<DraftImage[]>([]);
+  const [folders, setFolders] = useState<WorkspaceFolder[]>([]);
+  const [folder, setFolder] = useState<string>();
   const [modeOverride, setModeOverride] = useState<Mode>();
   const mode = modeOverride ?? settings?.defaultMode ?? "act";
   const [notice, setNotice] = useState("");
@@ -143,7 +179,41 @@ function App() {
     select(null);
     setText("");
     setModeOverride(undefined);
+    setDrafts([]);
     requestAnimationFrame(() => input.current?.focus());
+  }
+  async function attach(files: File[]) {
+    const images = files.filter((file) => allowedImageTypes.includes(file.type));
+    if (files.length && !images.length) {
+      setNotice("Attach PNG, JPEG, or WebP images only.");
+      return;
+    }
+    const room = maxImagesPerTask - drafts.length;
+    if (room <= 0) {
+      setNotice(`Attach up to ${maxImagesPerTask} images per task.`);
+      return;
+    }
+    try {
+      const added: DraftImage[] = [];
+      for (const file of images.slice(0, room)) {
+        if (file.size > maxImageBytes) {
+          throw new Error("Each image must be no larger than 5 MB.");
+        }
+        added.push(await readImage(file));
+      }
+      const total = [...drafts, ...added].reduce(
+        (n, image) => n + image.dataBase64.length * 0.75,
+        0,
+      );
+      if (total > maxTotalImageBytes) {
+        throw new Error("Attached images are larger than the 10 MB total limit.");
+      }
+      setDrafts((current) => [...current, ...added]);
+      setNotice("");
+      requestAnimationFrame(() => input.current?.focus());
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "That image could not be attached.");
+    }
   }
   const handlers = useRef({ newTask, live, page });
   useEffect(() => {
@@ -163,6 +233,10 @@ function App() {
           break;
         case "settings":
           setSettings(msg.settings);
+          break;
+        case "workspace":
+          setFolders(msg.folders);
+          setFolder(msg.active || msg.folders[0]?.name);
           break;
         case "error":
           if (!handlers.current.live || handlers.current.page !== "chat") setNotice(msg.message);
@@ -192,10 +266,28 @@ function App() {
     setNotice("");
     select(tasks.length);
     follow.current = true;
-    dispatch({ type: "start", prompt, mode, modelLabel });
+    const images = drafts.map(({ mediaType, dataBase64, name }) => ({
+      mediaType,
+      dataBase64,
+      ...(name ? { name } : {}),
+    }));
+    dispatch({
+      type: "start",
+      prompt,
+      mode,
+      modelLabel,
+      images: drafts.map(({ preview, name }) => ({ preview, ...(name ? { name } : {}) })),
+    });
     setModeOverride(undefined);
     setText("");
-    host.postMessage({ type: "newTask", text: prompt, mode });
+    setDrafts([]);
+    host.postMessage({
+      type: "newTask",
+      text: prompt,
+      mode,
+      ...(images.length ? { images } : {}),
+      ...(folder ? { folder } : {}),
+    });
   }
   function decide(id: string, approved: boolean) {
     if (!live || current?.status !== "Running") return;
@@ -322,6 +414,17 @@ function App() {
               <>
                 <article>
                   <h3>You · {task.mode}</h3>
+                  {task.images && task.images.length > 0 && (
+                    <div className="attachments">
+                      {task.images.map((image, i) => (
+                        <img
+                          key={i}
+                          src={image.preview}
+                          alt={image.name ?? `Attachment ${i + 1}`}
+                        />
+                      ))}
+                    </div>
+                  )}
                   <div className="plain">{task.prompt}</div>
                 </article>
                 {task.entries.map((entry, i) => (
@@ -351,8 +454,37 @@ function App() {
               e.preventDefault();
               send();
             }}
+            onDragOver={(e) => {
+              if (!busy && e.dataTransfer.types.includes("Files")) e.preventDefault();
+            }}
+            onDrop={(e) => {
+              if (busy) return;
+              const files = Array.from(e.dataTransfer.files);
+              if (files.length) {
+                e.preventDefault();
+                void attach(files);
+              }
+            }}
           >
             <label htmlFor="prompt">New task</label>
+            {drafts.length > 0 && (
+              <div className="attachments" aria-label="Attached images">
+                {drafts.map((image, index) => (
+                  <figure key={index}>
+                    <img src={image.preview} alt={image.name ?? `Attachment ${index + 1}`} />
+                    <button
+                      type="button"
+                      className="remove"
+                      aria-label={`Remove ${image.name ?? `attachment ${index + 1}`}`}
+                      disabled={busy}
+                      onClick={() => setDrafts((current) => current.filter((_, i) => i !== index))}
+                    >
+                      ×
+                    </button>
+                  </figure>
+                ))}
+              </div>
+            )}
             <textarea
               id="prompt"
               ref={input}
@@ -361,6 +493,15 @@ function App() {
               maxLength={20_000}
               placeholder="Describe a task…"
               onChange={(e) => setText(e.target.value)}
+              onPaste={(e) => {
+                const files = Array.from(e.clipboardData.files).filter((file) =>
+                  file.type.startsWith("image/"),
+                );
+                if (files.length) {
+                  e.preventDefault();
+                  void attach(files);
+                }
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
                   e.preventDefault();
@@ -369,6 +510,40 @@ function App() {
               }}
             />
             <div className="row">
+              <input
+                id="forge-images"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                multiple
+                hidden
+                onChange={(e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  e.target.value = "";
+                  void attach(files);
+                }}
+              />
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy || drafts.length >= maxImagesPerTask}
+                onClick={() => document.getElementById("forge-images")?.click()}
+              >
+                Attach images
+              </button>
+              {folders.length > 1 && (
+                <select
+                  aria-label="Workspace folder"
+                  value={folder ?? folders[0]?.name}
+                  disabled={busy}
+                  onChange={(e) => setFolder(e.target.value)}
+                >
+                  {folders.map((item) => (
+                    <option key={item.name} value={item.name}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <select
                 aria-label="Task mode"
                 value={busy ? current.mode : mode}

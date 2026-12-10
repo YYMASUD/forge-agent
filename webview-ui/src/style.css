@@ -134,6 +134,31 @@ small {
 .composer .row {
   justify-content: space-between;
 }
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.4rem 0;
+}
+.attachments figure {
+  position: relative;
+  margin: 0;
+}
+.attachments img {
+  display: block;
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 2px;
+}
+.attachments .remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  padding: 0 0.35rem;
+  line-height: 1.2;
+}
 .settings,
 .settings label {
   display: grid;

@@ -1,10 +1,17 @@
 import * as vscode from "vscode";
 import { randomUUID } from "node:crypto";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import { Agent } from "../agent/Agent";
 import { createProvider } from "../providers";
+import { validateImages } from "../providers/content";
 import { getPreset } from "../providers/presets";
-import type { ExtensionToWebview, Mode, SavedTask } from "../shared/types";
+import type {
+  ExtensionToWebview,
+  ImageAttachment,
+  Mode,
+  SavedTask,
+  WorkspaceFolder,
+} from "../shared/types";
 import { Checkpoints } from "../services/checkpoints";
 import { collectContext } from "../services/context";
 import { mcpForTask } from "../mcp/task";
@@ -29,11 +36,59 @@ function hasUnsavedEdits(root: string, path: string): boolean {
   return vscode.workspace.textDocuments.some((doc) => doc.isDirty && doc.uri.toString() === target);
 }
 
-function localRoot(): string | undefined {
-  const folders = vscode.workspace.workspaceFolders;
-  return vscode.workspace.isTrusted && folders?.length === 1 && folders[0].uri.scheme === "file"
-    ? folders[0].uri.fsPath
-    : undefined;
+/** Cheap identity for the open folders, used to abandon stale async work. */
+function workspaceSignature(): string {
+  return (vscode.workspace.workspaceFolders ?? [])
+    .map((folder) => `${folder.uri.scheme}:${folder.uri.fsPath}`)
+    .sort()
+    .join("\n");
+}
+
+function uniqueNames(folders: readonly vscode.WorkspaceFolder[]): string[] {
+  const used = new Set<string>();
+  return folders.map((folder) => {
+    const base = (folder.name || basename(folder.uri.fsPath) || "folder").replace(
+      /[\r\n/\\]/gu,
+      " ",
+    );
+    let name = base || "folder";
+    for (let index = 2; used.has(name); index += 1) {
+      name = `${base} (${index})`;
+    }
+    used.add(name);
+    return name;
+  });
+}
+
+/**
+ * Every open folder must be local and separate from Forge's private storage. Mixed
+ * remote/local workspaces are rejected rather than silently running tools on a subset.
+ */
+async function localFolders(
+  context: vscode.ExtensionContext,
+): Promise<WorkspaceFolder[] | undefined> {
+  if (!vscode.workspace.isTrusted) return undefined;
+  const items = vscode.workspace.workspaceFolders ?? [];
+  if (items.length === 0 || items.some((folder) => folder.uri.scheme !== "file")) {
+    return undefined;
+  }
+  const names = uniqueNames(items);
+  const storage = context.globalStorageUri.fsPath;
+  const roots: WorkspaceFolder[] = [];
+  for (const [index, folder] of items.entries()) {
+    roots.push({
+      name: names[index],
+      path: await assertSeparateStorage(folder.uri.fsPath, storage),
+    });
+  }
+  return roots;
+}
+
+function rootSignature(folders: readonly WorkspaceFolder[]): string {
+  return folders
+    .map((folder) => folder.path)
+    .sort()
+    .join("\n");
 }
 
 function integer(value: unknown, max: number, fallback: number): number {
@@ -64,7 +119,7 @@ export class ForgeSidebar implements vscode.WebviewViewProvider, vscode.Disposab
   private readonly diff = new DiffService();
   private restoring?: AbortController;
   private historyGeneration = 0;
-  private services?: { root: string; history: History; checkpoints: Checkpoints };
+  private services?: { key: string; history: History; checkpoints: Checkpoints };
   private view?: vscode.WebviewView;
   private ready = false;
   private page?: Page;
@@ -74,31 +129,58 @@ export class ForgeSidebar implements vscode.WebviewViewProvider, vscode.Disposab
 
   constructor(private readonly context: vscode.ExtensionContext) {}
 
-  private servicesFor(root: string) {
-    if (this.services?.root !== root) {
+  private servicesFor(folders: WorkspaceFolder[]) {
+    const key = rootSignature(folders);
+    if (this.services?.key !== key) {
       const storage = this.context.globalStorageUri.fsPath;
+      const roots = folders.map((folder) => folder.path);
       this.services = {
-        root,
-        history: new History(storage, root),
-        checkpoints: new Checkpoints(storage, root),
+        key,
+        history: new History(storage, roots),
+        checkpoints: new Checkpoints(storage, roots),
       };
     }
     return this.services;
   }
 
+  private async refreshWorkspace(): Promise<void> {
+    const signature = workspaceSignature();
+    try {
+      const folders = await localFolders(this.context);
+      if (signature === workspaceSignature()) {
+        this.send({
+          type: "workspace",
+          folders: folders ?? [],
+          active: folders?.[0]?.name ?? "",
+        });
+      }
+    } catch {
+      if (signature === workspaceSignature()) {
+        this.send({ type: "workspace", folders: [], active: "" });
+      }
+    }
+  }
+
   private async refreshHistory(): Promise<void> {
     const generation = ++this.historyGeneration;
-    const root = localRoot();
+    const signature = workspaceSignature();
     const view = this.view;
     try {
-      const canonical =
-        root && (await assertSeparateStorage(root, this.context.globalStorageUri.fsPath));
-      const tasks = canonical ? await this.servicesFor(canonical).history.list() : [];
-      if (generation === this.historyGeneration && view === this.view && root === localRoot()) {
+      const folders = await localFolders(this.context);
+      const tasks = folders ? await this.servicesFor(folders).history.list() : [];
+      if (
+        generation === this.historyGeneration &&
+        view === this.view &&
+        signature === workspaceSignature()
+      ) {
         this.send({ type: "history", tasks });
       }
     } catch {
-      if (generation === this.historyGeneration && view === this.view && root === localRoot())
+      if (
+        generation === this.historyGeneration &&
+        view === this.view &&
+        signature === workspaceSignature()
+      )
         this.error("Forge could not load workspace history.");
     }
   }
@@ -107,6 +189,7 @@ export class ForgeSidebar implements vscode.WebviewViewProvider, vscode.Disposab
     this.cancel();
     this.restoring?.abort();
     this.send({ type: "history", tasks: [] });
+    void this.refreshWorkspace();
     void this.refreshHistory();
   }
 
@@ -210,6 +293,7 @@ export class ForgeSidebar implements vscode.WebviewViewProvider, vscode.Disposab
         this.ready = true;
         this.settingsChanged();
         this.navigate();
+        void this.refreshWorkspace();
         void this.refreshHistory();
         return;
       case "cancel":
@@ -244,7 +328,22 @@ export class ForgeSidebar implements vscode.WebviewViewProvider, vscode.Disposab
           (message.mode === "plan" || message.mode === "act") &&
           !this.saving
         ) {
-          await this.start(message.text, message.mode);
+          let images: ImageAttachment[];
+          try {
+            images = validateImages(message.images);
+          } catch (error) {
+            this.error(error instanceof Error ? error.message : "Those images cannot be attached.");
+            this.send({ type: "done", summary: "Task not started." });
+            return;
+          }
+          await this.start(
+            message.text,
+            message.mode,
+            images,
+            typeof message.folder === "string" && message.folder.length <= 256
+              ? message.folder
+              : undefined,
+          );
         } else {
           this.error("Enter a valid task and mode after settings finish saving.");
           this.send({ type: "done", summary: "Task not started." });
@@ -257,18 +356,18 @@ export class ForgeSidebar implements vscode.WebviewViewProvider, vscode.Disposab
         if (typeof message.id === "string") await this.restore(message.id);
         return;
       case "deleteHistory": {
-        const root = localRoot();
-        if (root && typeof message.id === "string") {
-          const canonical = await assertSeparateStorage(root, this.context.globalStorageUri.fsPath);
-          if (root !== localRoot()) return;
-          const history = this.servicesFor(canonical).history;
+        const signature = workspaceSignature();
+        if (typeof message.id === "string") {
+          const folders = await localFolders(this.context);
+          if (!folders || signature !== workspaceSignature()) return;
+          const history = this.servicesFor(folders).history;
           const view = this.view;
           const answer = await vscode.window.showWarningMessage(
             "Delete this saved task summary and its checkpoint links?",
             { modal: true },
             "Delete",
           );
-          if (answer === "Delete" && root === localRoot() && view === this.view) {
+          if (answer === "Delete" && signature === workspaceSignature() && view === this.view) {
             await history.delete(message.id);
             await this.refreshHistory();
           }
@@ -278,33 +377,40 @@ export class ForgeSidebar implements vscode.WebviewViewProvider, vscode.Disposab
   }
 
   private async restore(id: string): Promise<void> {
-    const root = localRoot();
-    if (!root || this.task || this.restoring) {
-      this.error("Stop the active task and open one trusted folder before restoring.");
+    const signature = workspaceSignature();
+    if (this.task || this.restoring) {
+      this.error("Stop the active task before restoring a checkpoint.");
       return;
     }
     const controller = new AbortController();
     this.restoring = controller;
     try {
-      const canonical = await assertSeparateStorage(root, this.context.globalStorageUri.fsPath);
-      const { history, checkpoints } = this.servicesFor(canonical);
+      const folders = await localFolders(this.context);
+      if (!folders || signature !== workspaceSignature()) {
+        throw new Error("Workspace changed");
+      }
+      const { history, checkpoints } = this.servicesFor(folders);
       if (!(await history.list()).some((task) => task.checkpoints.includes(id))) {
         throw new Error("Unknown checkpoint");
       }
       const path = await checkpoints.target(id);
+      const root = await checkpoints.targetRoot(id);
+      const name = folders.find((folder) => folder.path === root)?.name;
+      const label = name && folders.length > 1 ? `${name}/${path}` : path;
       controller.signal.throwIfAborted();
       const answer = await vscode.window.showWarningMessage(
-        `Undo the Forge edit to "${path}"? If Forge created the file, restoring removes it.`,
+        `Undo the Forge edit to "${label}"? If Forge created the file, restoring removes it.`,
         { modal: true },
         "Restore",
       );
-      if (answer !== "Restore" || controller.signal.aborted || localRoot() !== root) return;
-      if (hasUnsavedEdits(root, path) || hasUnsavedEdits(canonical, path)) {
+      if (answer !== "Restore" || controller.signal.aborted || signature !== workspaceSignature())
+        return;
+      if (hasUnsavedEdits(root, path)) {
         this.error("Save or discard unsaved changes in the editor before restoring.");
         return;
       }
       await checkpoints.restore(id, controller.signal);
-      void vscode.window.showInformationMessage(`Forge: Restored ${path}.`);
+      void vscode.window.showInformationMessage(`Forge: Restored ${label}.`);
     } catch {
       if (!controller.signal.aborted)
         this.error(
@@ -336,13 +442,18 @@ export class ForgeSidebar implements vscode.WebviewViewProvider, vscode.Disposab
     }
   }
 
-  private async start(text: string, mode: Mode): Promise<void> {
+  private async start(
+    text: string,
+    mode: Mode,
+    images: ImageAttachment[] = [],
+    folderName?: string,
+  ): Promise<void> {
+    const signature = workspaceSignature();
     const view = this.view;
     const task: Task = { view, controller: new AbortController() };
     this.task = task;
     let record: SavedTask | undefined;
     let history: History | undefined;
-    const root = localRoot();
     const emit = (event: ExtensionToWebview) => {
       if (record && event.type === "usage") {
         const { inputTokens, outputTokens, cost } = event;
@@ -353,21 +464,28 @@ export class ForgeSidebar implements vscode.WebviewViewProvider, vscode.Disposab
     };
     let failure = "Could not start the task. Check the provider settings and API key.";
     try {
-      if (!root) {
+      let folders: WorkspaceFolder[] | undefined;
+      try {
+        folders = await localFolders(this.context);
+      } catch {
+        failure =
+          "Cannot run Forge here: the workspace must be separate from private extension storage.";
+        return;
+      }
+      if (!folders) {
         failure = "Open one trusted, local workspace folder to run a task.";
         return;
       }
+      const primary = folders.find((folder) => folder.name === folderName) ?? folders[0];
+      const roots = [primary, ...folders.filter((folder) => folder !== primary)];
       const settings = readSettings();
       if (!settings) return;
-      failure =
-        "Cannot run Forge here: the workspace must be separate from private extension storage.";
-      const canonical = await assertSeparateStorage(root, this.context.globalStorageUri.fsPath);
-      if (this.task !== task || localRoot() !== root) return;
+      if (this.task !== task || signature !== workspaceSignature()) return;
       failure = "Could not start the task. Check the provider settings and API key.";
       const apiKey = await readApiKey(this.context.secrets, settings);
-      if (this.task !== task || localRoot() !== root) return;
+      if (this.task !== task || signature !== workspaceSignature()) return;
       const context = await collectContext(
-        canonical,
+        roots,
         text,
         task.controller.signal,
         settings.autoApproveRead,
@@ -377,7 +495,7 @@ export class ForgeSidebar implements vscode.WebviewViewProvider, vscode.Disposab
         mode === "act" &&
         !task.controller.signal.aborted &&
         this.task === task &&
-        localRoot() === root
+        signature === workspaceSignature()
       ) {
         try {
           mcp = await mcpForTask(this.context.globalStorageUri.fsPath);
@@ -389,14 +507,19 @@ export class ForgeSidebar implements vscode.WebviewViewProvider, vscode.Disposab
           });
         }
       }
-      if (this.task !== task || localRoot() !== root || task.controller.signal.aborted) return;
+      if (
+        this.task !== task ||
+        signature !== workspaceSignature() ||
+        task.controller.signal.aborted
+      )
+        return;
       if (this.saving || JSON.stringify(settings) !== JSON.stringify(readSettings())) {
         failure = "Forge settings changed during startup. Start the task again.";
         return;
       }
       const preset = getPreset(settings.provider)!;
       const model = settings.model || preset.defaultModel;
-      const services = this.servicesFor(canonical);
+      const services = this.servicesFor(roots);
       history = services.history;
       record = {
         id: randomUUID(),
@@ -424,14 +547,14 @@ export class ForgeSidebar implements vscode.WebviewViewProvider, vscode.Disposab
         },
         toolContext: {
           mcp: mcp?.hub,
-          workspaceRoot: canonical,
+          workspaceRoot: primary.path,
+          workspaceRoots: roots,
           commandTimeoutSeconds: integer(config.get("commandTimeoutSeconds"), 600, 120),
           askFollowup,
           beforeEdit: async (edit, signal) => {
             const editorChanged = () =>
-              localRoot() !== root ||
-              hasUnsavedEdits(root, edit.path) ||
-              hasUnsavedEdits(canonical, edit.path);
+              signature !== workspaceSignature() ||
+              hasUnsavedEdits(edit.root ?? primary.path, edit.path);
             if (editorChanged()) {
               emit({
                 type: "error",
@@ -460,7 +583,7 @@ export class ForgeSidebar implements vscode.WebviewViewProvider, vscode.Disposab
         emit,
       });
       task.agent = agent;
-      await agent.run(text);
+      await agent.run(text, images);
     } catch {
       // Never forward arbitrary SDK, configuration, or SecretStorage exceptions.
       if (task.agent) {
@@ -476,9 +599,9 @@ export class ForgeSidebar implements vscode.WebviewViewProvider, vscode.Disposab
       if (record && history && task.agent) {
         try {
           await history.save(record);
-          if (localRoot() === root && this.ready) await this.refreshHistory();
+          if (signature === workspaceSignature() && this.ready) await this.refreshHistory();
         } catch {
-          if (view === this.view && localRoot() === root)
+          if (view === this.view && signature === workspaceSignature())
             this.error("Could not save this task to workspace history.");
         }
       }
