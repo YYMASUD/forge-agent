@@ -31,6 +31,8 @@ async function main(): Promise<void> {
         `--extensions-dir=${join(root, "extensions")}`,
         "--disable-extensions",
         "--disable-telemetry",
+        "--disable-gpu",
+        "--disable-dev-shm-usage",
         "--password-store=basic",
       ],
     });

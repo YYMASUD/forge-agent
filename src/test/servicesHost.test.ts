@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import { test } from "node:test";
 import { setImmediate as settle } from "node:timers/promises";
 import { compileFunction } from "node:vm";
@@ -73,17 +73,21 @@ function host() {
         showInformationMessage() {},
       },
     },
-    "node:path": { resolve },
+    "node:path": { resolve, basename },
     "node:crypto": {},
+    "../providers/content": {
+      validateImages: (value: unknown) => (Array.isArray(value) ? value : []),
+    },
     "../services/history": {
       History: class {
         constructor(
           _: string,
-          private root: string,
+          private roots: string | string[],
         ) {}
         list() {
-          lists.push(this.root);
-          return hooks.list(this.root);
+          const roots = Array.isArray(this.roots) ? this.roots : [this.roots];
+          lists.push(...roots);
+          return hooks.list(roots[0]);
         }
         async delete(id: string) {
           deleted.push(id);
@@ -94,6 +98,9 @@ function host() {
       Checkpoints: class {
         async target() {
           return "edited.txt";
+        }
+        async targetRoot() {
+          return initial.uri.fsPath;
         }
         async restore(id: string) {
           restored.push(id);
@@ -136,6 +143,11 @@ function host() {
     "./mcp/config": {},
     "./services/storage": imports["../services/storage"],
     "./services/secrets": imports["../services/secrets"],
+    "./completions/provider": {
+      InlineCompletions: class {
+        dispose() {}
+      },
+    },
   };
   compileFunction(readFileSync(require.resolve("../extension"), "utf8"), ["exports", "require"])(
     extension,
@@ -213,6 +225,31 @@ test("storage overlap stops history and task startup before reading provider cre
     ),
   );
   assert.ok(h.sent.some((event) => event.type === "done"));
+});
+
+test("multi-root workspaces advertise folder names and scope history to both roots", async () => {
+  const h = host();
+  h.workspace.workspaceFolders = [initial, second];
+  await h.send({ type: "ready" });
+  await settle();
+  const workspace = h.sent.filter((m) => m.type === "workspace").at(-1);
+  assert.deepEqual(workspace, {
+    type: "workspace",
+    folders: [
+      { name: "first", path: initial.uri.fsPath },
+      { name: "second", path: second.uri.fsPath },
+    ],
+    active: "first",
+  });
+  assert.deepEqual(h.lists, [initial.uri.fsPath, second.uri.fsPath]);
+  h.workspace.workspaceFolders = [second];
+  h.sidebar.workspaceChanged();
+  await settle();
+  assert.deepEqual(h.sent.filter((m) => m.type === "workspace").at(-1), {
+    type: "workspace",
+    folders: [{ name: "second", path: second.uri.fsPath }],
+    active: "second",
+  });
 });
 
 test("only a linked checkpoint with affirmative modal confirmation and a clean editor restores", async () => {

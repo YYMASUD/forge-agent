@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -35,7 +44,8 @@ test("checkpoints restore only the approved edit without touching workspace Git"
   const shadow = join(storage, "checkpoints", scope);
   assert.equal(git("--git-dir", shadow, "ls-tree", "--name-only", id), "edit.json\n");
   const record = JSON.parse(git("--git-dir", shadow, "show", `${id}:edit.json`));
-  assert.deepEqual(Object.keys(record).sort(), ["original", "path", "proposedHash"]);
+  assert.deepEqual(Object.keys(record).sort(), ["original", "path", "proposedHash", "root"]);
+  assert.equal(record.root, await realpath(root));
   assert.equal(record.original, original);
   await writeFile(file, edit.proposed);
   await writeFile(join(root, "other"), "independent change");
