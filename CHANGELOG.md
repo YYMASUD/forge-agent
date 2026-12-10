@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+
+- Added image attachments: paste, drop, or choose up to four PNG/JPEG/WebP images per task. The host revalidates type, size, and count; images stay in memory, are never written to history, and map to OpenAI-compatible, Anthropic, Gemini, and Bedrock payloads.
+- Added multi-root workspace support. File tools use explicit `folder/path` addressing, the composer selects the command folder, and diffs, checkpoints, and history span every opened folder.
+- Added opt-in inline completions with `forge.inlineCompletions.enabled` and **Forge: Toggle Inline Completions**. Requests are single-turn, bounded, cancellable, and skip tools, history, MCP, and checkpoints.
+- Added regression tests for image serialization, folder-qualified path safety, cross-folder checkpoints, completion sanitizing, and the multi-root sidebar handshake.
+- Documented attachments, multi-root workspaces, inline completions, troubleshooting, and the roadmap.
+
 ## 0.1.0
 
 - Added a VS Code Activity Bar sidebar with streaming chat, Plan and Act modes, task cancellation, and per-action approvals.
